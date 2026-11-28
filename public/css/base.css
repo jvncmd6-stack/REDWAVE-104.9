@@ -88,17 +88,19 @@ body {
   background: radial-gradient(circle at 50% 15%, rgba(7, 7, 10, 0.25) 0%, rgba(7, 7, 10, 0.88) 88%);
 }
 
-/* In-Viewport YouTube Engine (Wajib z-index >= 1 agar tidak di-suspend WebView HP) */
+/* In-Viewport YouTube Engine (opacity: 1 di balik app-shell agar lolos proteksi WebView HP) */
 #yt-hidden-wrapper {
   position: fixed;
-  right: 4px;
-  bottom: 4px;
+  top: 90px;
+  left: 50%;
+  transform: translateX(-50%);
   width: 200px;
   height: 120px;
-  opacity: 0.015;
-  z-index: 1;
+  opacity: 1;
+  z-index: 0;
   pointer-events: none;
   overflow: hidden;
+  border-radius: 16px;
 }
 
 /* Liquid Glass Modal Overlay */
@@ -254,6 +256,8 @@ body {
 
 /* App Shell */
 .app-shell {
+  position: relative;
+  z-index: 2;
   max-width: 1220px;
   margin: 0 auto;
   padding: 14px 16px 24px;
