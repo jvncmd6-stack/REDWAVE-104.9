@@ -1,4 +1,4 @@
-// Modul Suara DJ Text-to-Speech (dengan Auto-Ducking Volume) & Floating Reactions
+// Modul Suara DJ Text-to-Speech (Auto-Ducking Volume) & Floating Reactions REDWAVE 104.9
 window.RedwaveFX = (() => {
   let ttsEnabled = true;
   let hasTunedIn = false;
@@ -15,7 +15,7 @@ window.RedwaveFX = (() => {
   function setDjSpeakingState(isSpeaking) {
     const baseVol = getCurrentBaseVolume();
     if (isSpeaking) {
-      // Kecilkan musik latar (ducking) saat DJ membacakan pesan
+      // Kecilkan musik latar (ducking) saat Mas Brian bacain pesan
       window.RedwavePlayer?.setVolume(Math.min(18, baseVol));
       djBadge?.classList.remove('hidden');
     } else {
@@ -30,14 +30,14 @@ window.RedwaveFX = (() => {
     try {
       window.speechSynthesis.cancel();
 
-      const cleanSender = String(entry.sender || 'Pendengar').replace(/^@/, '');
+      const cleanSender = String(entry.sender || 'Warga').replace(/^@/, '');
       const cleanText = String(entry.text || '').replace(/https?:\/\/\S+/g, 'tautan');
-      const script = `Titip salam dari ${cleanSender}. ${cleanText}`;
+      const script = `Ada salam dari ${cleanSender}. ${cleanText}`;
 
       const utterance = new SpeechSynthesisUtterance(script);
       utterance.lang = 'id-ID';
-      utterance.rate = 1.04;
-      utterance.pitch = 0.92;
+      utterance.rate = 1.03;
+      utterance.pitch = 0.94;
       utterance.volume = 1.0;
 
       const voices = window.speechSynthesis.getVoices();
@@ -61,7 +61,6 @@ window.RedwaveFX = (() => {
     el.className = 'floating-emoji';
     el.textContent = emoji;
 
-    // Posisi horizontal & kemiringan acak di atas piringan vinyl
     const leftPct = 18 + Math.random() * 64;
     const driftPx = (Math.random() - 0.5) * 44;
     const tiltDeg = (Math.random() - 0.5) * 28;
@@ -76,7 +75,6 @@ window.RedwaveFX = (() => {
     }, 1850);
   }
 
-  // Muat daftar voice browser lebih awal
   if ('speechSynthesis' in window) {
     window.speechSynthesis.getVoices();
   }
