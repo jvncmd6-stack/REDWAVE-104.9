@@ -1,4 +1,19 @@
-// Mesin YouTube IFrame Player (Muted Pre-Play -> Unmute on Tune-In + Direct Iframe Fallback)
+// Mesin YouTube IFrame Player + Minimize Keep-Alive & Media Session API
+(() => {
+  // Cegah YouTube IFrame mendeteksi minimize Mini App sebagai background tab
+  try {
+    Object.defineProperty(document, 'hidden', { get: () => false, configurable: true });
+    Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true });
+    window.addEventListener(
+      'visibilitychange',
+      (e) => {
+        e.stopImmediatePropagation();
+      },
+      true
+    );
+  } catch {}
+})();
+
 window.RedwavePlayer = (() => {
   let ytPlayer = null;
   let playerInitialized = false;
@@ -36,6 +51,27 @@ window.RedwavePlayer = (() => {
       vinylDisc?.classList.remove('spinning');
       eqBars?.classList.remove('active');
     }
+  }
+
+  function updateMediaSession(track) {
+    if (!('mediaSession' in navigator) || !track) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: track.title || 'REDWAVE 104.9 FM',
+        artist: `Req: ${track.requestedBy || 'AUTO-DJ'} • REDWAVE 104.9`,
+        album: 'REDWAVE 104.9 Underground Radio',
+        artwork: track.thumbnail
+          ? [{ src: track.thumbnail, sizes: '512x512', type: 'image/jpeg' }]
+          : []
+      });
+      navigator.mediaSession.playbackState = 'playing';
+      navigator.mediaSession.setActionHandler('play', () => {
+        if (isReady && ytPlayer) {
+          ensureAudioAudible();
+          ytPlayer.playVideo();
+        }
+      });
+    } catch {}
   }
 
   function getExpectedElapsedSec() {
@@ -93,11 +129,15 @@ window.RedwavePlayer = (() => {
       if (state === YT.PlayerState.PLAYING) {
         ensureAudioAudible();
         ytWrapper?.classList.remove('needs-gesture');
+      } else if (state === YT.PlayerState.PAUSED) {
+        // Paksa lanjut kalau YouTube mencoba auto-pause saat Mini App di-minimize
+        ensureAudioAudible();
+        ytPlayer.playVideo();
       } else if (state !== YT.PlayerState.BUFFERING) {
         ytWrapper?.classList.add('needs-gesture');
         if (syncStatusEl) syncStatusEl.textContent = 'TAP COVER';
       }
-    }, 2200);
+    }, 1500);
   }
 
   function syncAudioToTrack(forceReload = false) {
@@ -108,7 +148,6 @@ window.RedwavePlayer = (() => {
     const loadedId = loadedData ? loadedData.video_id : null;
 
     if (forceReload || loadedId !== currentTrack.videoId) {
-      // Muat dalam mode muted lebih dulu agar lolos autoplay mobile WebView
       ytPlayer.mute();
       ytPlayer.loadVideoById({
         videoId: currentTrack.videoId,
@@ -179,12 +218,24 @@ window.RedwavePlayer = (() => {
             ytWrapper?.classList.remove('needs-gesture');
             if (hasTunedIn) {
               ensureAudioAudible();
+              updateMediaSession(currentTrack);
             }
             setVisualActive(true);
             if (syncStatusEl) syncStatusEl.textContent = 'SYNCED';
           } else if (event.data === YT.PlayerState.BUFFERING) {
             if (syncStatusEl) syncStatusEl.textContent = 'BUFFERING';
-          } else if (event.data === YT.PlayerState.PAUSED || event.data === YT.PlayerState.ENDED) {
+          } else if (event.data === YT.PlayerState.PAUSED) {
+            // Langsung resume jika terjeda saat Mini App di-minimize di dalam Telegram
+            if (hasTunedIn && currentTrack) {
+              const elapsed = getExpectedElapsedSec();
+              if (elapsed < (currentTrack.duration || 180) - 2) {
+                ensureAudioAudible();
+                ytPlayer.playVideo();
+                return;
+              }
+            }
+            setVisualActive(false);
+          } else if (event.data === YT.PlayerState.ENDED) {
             setVisualActive(false);
           }
         },
@@ -214,6 +265,13 @@ window.RedwavePlayer = (() => {
     }, 150);
   }
 
+  // Re-sync otomatis begitu Mini App dibuka kembali dari bar bawah Telegram
+  window.addEventListener('focus', () => {
+    if (hasTunedIn && currentTrack) {
+      syncAudioToTrack(false);
+    }
+  });
+
   return {
     onUnplayable(cb) {
       onUnplayableCallback = cb;
@@ -226,12 +284,12 @@ window.RedwavePlayer = (() => {
       if (isReady && ytPlayer) {
         const state = ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1;
         if (state === YT.PlayerState.PLAYING) {
-          // Video sudah jalan dalam mode muted, tinggal buka suaranya
           ensureAudioAudible();
         } else if (currentTrack) {
           syncAudioToTrack(true);
         }
       }
+      updateMediaSession(currentTrack);
     },
     updateTrack(track, serverTime) {
       if (serverTime) {
@@ -243,6 +301,9 @@ window.RedwavePlayer = (() => {
       startLoops();
       if (isReady && currentTrack) {
         syncAudioToTrack(isNewTrack);
+      }
+      if (hasTunedIn) {
+        updateMediaSession(currentTrack);
       }
     },
     heartbeatSync(payload) {
