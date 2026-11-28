@@ -3,17 +3,29 @@ const yts = require('yt-search');
 
 function escapeHtml(str) {
   return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>');
 }
 
-function initTelegramBot({ radioState, broadcastState, getPublicState }) {
+function formatDuration(sec) {
+  const clean = Math.max(0, Math.floor(sec || 0));
+  const m = Math.floor(clean / 60);
+  const s = clean % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function initTelegramBot({ radioState, broadcastState, getPublicState, playNextTrack, pushShoutout }) {
   const token = (process.env.BOT_TOKEN || '').trim();
   const groupId = (process.env.GROUP_ID || '').trim();
   const webAppUrl = (process.env.WEBAPP_URL || '').trim();
   const miniAppLink = (process.env.MINIAPP_LINK || webAppUrl).trim();
   const notifyAutoDj = process.env.NOTIFY_AUTODJ === 'true';
+
+  const ownerIds = (process.env.OWNER_IDS || '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
 
   if (!token) {
     console.log('[MAS BRIAN BOT] BOT_TOKEN belum diisi, modul bot dilewati.');
@@ -21,53 +33,102 @@ function initTelegramBot({ radioState, broadcastState, getPublicState }) {
   }
 
   const bot = new TelegramBot(token, { polling: true });
-  console.log('[MAS BRIAN BOT] Siap jagain frekuensi REDWAVE 104.9.');
+  console.log('[MAS BRIAN BOT] Aktif jagain frekuensi REDWAVE 104.9.');
 
-  function buildDeckKeyboard(chatType) {
-    if (!webAppUrl && !miniAppLink) return undefined;
-
-    if (chatType === 'private' && webAppUrl) {
-      return {
-        inline_keyboard: [[{ text: '📻 GAS MASUK DECK REDWAVE 104.9', web_app: { url: webAppUrl } }]]
-      };
-    }
-
-    const targetUrl = miniAppLink || webAppUrl;
-    return {
-      inline_keyboard: [[{ text: '📻 GAS MASUK DECK REDWAVE 104.9', url: targetUrl }]]
-    };
+  function isOwner(userId) {
+    return userId && ownerIds.includes(String(userId));
   }
 
-  // Opening /start & cek status /radio
-  bot.onText(/^\/(start|radio)(?:@\w+)?$/i, (msg) => {
+  function getSenderLabel(from) {
+    if (!from) return 'Warga Tele';
+    return from.username ? `@${from.username}` : (from.first_name || 'Warga Tele');
+  }
+
+  function buildDeckKeyboard(chatType, includeSkipBtn = false) {
+    const rows = [];
+
+    if (chatType === 'private' && webAppUrl) {
+      rows.push([{ text: '📻 BUKA DECK REDWAVE 104.9', web_app: { url: webAppUrl } }]);
+    } else if (miniAppLink || webAppUrl) {
+      rows.push([{ text: '📻 BUKA DECK REDWAVE 104.9', url: miniAppLink || webAppUrl }]);
+    }
+
+    if (includeSkipBtn) {
+      const state = getPublicState();
+      rows.push([
+        {
+          text: `⏭ VOTE SKIP (${state.skipVotes}/${state.requiredSkips})`,
+          callback_data: 'tg_vote_skip'
+        }
+      ]);
+    }
+
+    return rows.length ? { inline_keyboard: rows } : undefined;
+  }
+
+  function processSkipVote(userId) {
+    if (isOwner(userId)) {
+      playNextTrack();
+      return { skipped: true, forced: true };
+    }
+
+    const voterKey = `tg-${userId}`;
+    if (radioState.skipVotes.has(voterKey)) {
+      radioState.skipVotes.delete(voterKey);
+      broadcastState();
+      return { skipped: false, removed: true };
+    }
+
+    radioState.skipVotes.add(voterKey);
+    const state = getPublicState();
+
+    if (radioState.skipVotes.size >= state.requiredSkips) {
+      playNextTrack();
+      return { skipped: true, forced: false };
+    }
+
+    broadcastState();
+    return { skipped: false, removed: false };
+  }
+
+  // /start, /radio, /now — Cek siaran yang lagi jalan
+  bot.onText(/^\/(start|radio|now)(?:@\w+)?$/i, (msg) => {
     const state = getPublicState();
     const userName = msg.from?.first_name ? escapeHtml(msg.from.first_name) : 'bro';
-    const nowTitle = state.currentTrack ? escapeHtml(state.currentTrack.title) : 'Belum ada sinyal';
-    const nowReq = state.currentTrack ? escapeHtml(state.currentTrack.requestedBy) : '-';
+    const track = state.currentTrack;
+
+    const nowTitle = track ? escapeHtml(track.title) : 'Belum ada sinyal';
+    const nowReq = track ? escapeHtml(track.requestedBy) : '-';
+    const elapsed = track ? Math.min(track.duration, (Date.now() - track.startedAt) / 1000) : 0;
+    const timeInfo = track ? `${formatDuration(elapsed)} / ${formatDuration(track.duration)}` : '00:00';
 
     const text =
-      `Yo ${userName}, masuk frekuensi! Gua <b>Mas Brian</b>, yang jagain deck <b>REDWAVE 104.9</b> 📻\n\n` +
-      `Lagi mengudara sekarang:\n` +
-      `🎵 <b>Now On Air:</b> ${nowTitle}\n` +
+      `Yo ${userName}! Gua <b>Mas Brian</b>, operator frekuensi <b>REDWAVE 104.9</b> 📻\n\n` +
+      `🎵 <b>Lagi Muter:</b> ${nowTitle}\n` +
+      `⏱ <b>Durasi:</b> ${timeInfo}\n` +
       `🎙 <b>Request dari:</b> ${nowReq}\n` +
       `🎧 <b>Warga Nyimak:</b> ${state.listenerCount} orang\n` +
       `📋 <b>Antrean:</b> ${state.queue.length} lagu\n\n` +
-      `Langsung buka deck di bawah biar dengerin bareng di detik yang sama, atau ketik <code>/req judul lagu</code> buat nitip kaset!`;
+      `<b>Command Cepat:</b>\n` +
+      `• <code>/req judul lagu</code> — masukin lagu ke antrean\n` +
+      `• <code>/salam pesan</code> — titip salam (dibacain langsung di web)\n` +
+      `• <code>/queue</code> — cek urutan lagu berikutnya\n` +
+      `• <code>/skip</code> — vote ganti lagu`;
 
     bot.sendMessage(msg.chat.id, text, {
       parse_mode: 'HTML',
-      reply_markup: buildDeckKeyboard(msg.chat.type)
+      reply_markup: buildDeckKeyboard(msg.chat.type, Boolean(track))
     }).catch((err) => console.error('[MAS BRIAN Send Error]:', err.message));
   });
 
-  // Cek daftar antrean /queue
+  // /queue — Cek antrean lagu
   bot.onText(/^\/queue(?:@\w+)?$/i, (msg) => {
     const state = getPublicState();
     if (!state.queue.length) {
       return bot.sendMessage(
         msg.chat.id,
-        '📭 Antrean masih kosong melompong nih, bro. Sekarang lagi diputerin lagu cadangan dari Auto-DJ. Ketik <code>/req judul lagu</code> kalau mau isi!',
-        { parse_mode: 'HTML', reply_markup: buildDeckKeyboard(msg.chat.type) }
+        '📭 Antrean masih kosong nih, bro. Sekarang lagi muter playlist Auto-DJ. Ketik <code>/req judul lagu</code> buat ngisi!',
+        { parse_mode: 'HTML', reply_markup: buildDeckKeyboard(msg.chat.type, false) }
       ).catch(() => {});
     }
 
@@ -78,29 +139,26 @@ function initTelegramBot({ radioState, broadcastState, getPublicState }) {
 
     bot.sendMessage(
       msg.chat.id,
-      `📋 <b>LIST ANTREAN REDWAVE 104.9 (${state.queue.length} lagu):</b>\n\n${lines}\n\n` +
-      `Mau lagunya cepet naik? Buka deck-nya terus kasih ▲ upvote!`,
-      { parse_mode: 'HTML', reply_markup: buildDeckKeyboard(msg.chat.type) }
+      `📋 <b>ANTREAN REDWAVE 104.9 (${state.queue.length} lagu):</b>\n\n${lines}\n\n` +
+      `Mau lagunya naik ke atas? Buka deck-nya terus kasih ▲ upvote!`,
+      { parse_mode: 'HTML', reply_markup: buildDeckKeyboard(msg.chat.type, false) }
     ).catch(() => {});
   });
 
-  // Request lagu /req <judul lagu>
+  // /req <judul lagu> — Tambah lagu ke antrean
   bot.onText(/^\/req(?:@\w+)?(?:\s+(.+))?$/i, async (msg, match) => {
     const query = (match[1] || '').trim();
     if (!query) {
       return bot.sendMessage(
         msg.chat.id,
-        'Kasih judul lagunya dong bro! Formatnya gini:\n<code>/req judul lagu - artis</code>\nContoh: <code>/req Hindia Cincin</code>',
+        'Judul lagunya mana bro? Ketik gini:\n<code>/req Hindia Cincin</code>',
         { parse_mode: 'HTML' }
       ).catch(() => {});
     }
 
-    const senderName = msg.from?.username
-      ? `@${msg.from.username}`
-      : (msg.from?.first_name || 'Warga Tele');
-
+    const senderName = getSenderLabel(msg.from);
     const waitMsg = await bot
-      .sendMessage(msg.chat.id, `🔎 Bentar ya, Mas Brian cariin dulu kasetnya: <i>${escapeHtml(query)}</i>...`, {
+      .sendMessage(msg.chat.id, `🔎 Bentar ya, Mas Brian cariin kasetnya: <i>${escapeHtml(query)}</i>...`, {
         parse_mode: 'HTML'
       })
       .catch(() => null);
@@ -112,11 +170,8 @@ function initTelegramBot({ radioState, broadcastState, getPublicState }) {
       if (!track) {
         if (waitMsg) {
           return bot.editMessageText(
-            '❌ Waduh, kasetnya nggak ketemu nih atau durasinya kepanjangan (maks 15 menit). Coba judul lain ya bro!',
-            {
-              chat_id: msg.chat.id,
-              message_id: waitMsg.message_id
-            }
+            '❌ Kasetnya nggak ketemu nih atau durasinya kepanjangan (maks 15 menit). Coba judul lain ya!',
+            { chat_id: msg.chat.id, message_id: waitMsg.message_id }
           ).catch(() => {});
         }
         return;
@@ -126,12 +181,12 @@ function initTelegramBot({ radioState, broadcastState, getPublicState }) {
       if (duplicate) {
         if (waitMsg) {
           return bot.editMessageText(
-            `⚠️ Lagu <b>${escapeHtml(track.title)}</b> udah ada di antrean cuy! Buka deck-nya terus kasih ▲ upvote aja biar cepet muter.`,
+            `⚠️ Lagu <b>${escapeHtml(track.title)}</b> udah ada di antrean cuy! Buka deck terus kasih ▲ upvote aja biar cepet muter.`,
             {
               chat_id: msg.chat.id,
               message_id: waitMsg.message_id,
               parse_mode: 'HTML',
-              reply_markup: buildDeckKeyboard(msg.chat.type)
+              reply_markup: buildDeckKeyboard(msg.chat.type, false)
             }
           ).catch(() => {});
         }
@@ -152,23 +207,23 @@ function initTelegramBot({ radioState, broadcastState, getPublicState }) {
 
       const position = radioState.queue.length;
       const doneText =
-        `✅ <b>SIP, MASUK ANTREAN (#${position})!</b>\n` +
+        `✅ <b>MASUK ANTREAN (#${position})!</b>\n` +
         `🎵 ${escapeHtml(track.title)} (${escapeHtml(track.timestamp)})\n` +
         `🎙 Request dari: ${escapeHtml(senderName)}\n\n` +
-        `Mantap, tinggal tunggu giliran mengudara ya!`;
+        `Mantap, tinggal tunggu giliran muter di deck!`;
 
       if (waitMsg) {
         await bot.editMessageText(doneText, {
           chat_id: msg.chat.id,
           message_id: waitMsg.message_id,
           parse_mode: 'HTML',
-          reply_markup: buildDeckKeyboard(msg.chat.type)
+          reply_markup: buildDeckKeyboard(msg.chat.type, false)
         }).catch(() => {});
       }
     } catch (err) {
       console.error('[MAS BRIAN /req Error]:', err.message);
       if (waitMsg) {
-        bot.editMessageText('⚠️ Sinyal lagi gangguan nih pas nyari lagu, coba ulang bentar lagi ya bro.', {
+        bot.editMessageText('⚠️ Sinyal lagi gangguan pas nyari lagu, coba ulang bentar lagi ya bro.', {
           chat_id: msg.chat.id,
           message_id: waitMsg.message_id
         }).catch(() => {});
@@ -176,11 +231,97 @@ function initTelegramBot({ radioState, broadcastState, getPublicState }) {
     }
   });
 
+  // /salam <pesan> — Kirim shoutout dari grup/PM langsung ke ticker & TTS web
+  bot.onText(/^\/(salam|shoutout)(?:@\w+)?(?:\s+(.+))?$/i, (msg, match) => {
+    const text = (match[2] || '').trim();
+    if (!text) {
+      return bot.sendMessage(
+        msg.chat.id,
+        'Mau nitip salam apa nih? Ketik gini:\n<code>/salam semangat nugas buat warga bandung!</code>',
+        { parse_mode: 'HTML' }
+      ).catch(() => {});
+    }
+
+    const senderName = getSenderLabel(msg.from);
+    pushShoutout(senderName, text);
+
+    bot.sendMessage(
+      msg.chat.id,
+      `🎙 <b>Salam masuk ke deck!</b> Pesan dari <b>${escapeHtml(senderName)}</b> langsung ditayangin & dibacain di web REDWAVE 104.9.`,
+      { parse_mode: 'HTML', reply_markup: buildDeckKeyboard(msg.chat.type, false) }
+    ).catch(() => {});
+  });
+
+  // /skip — Vote skip dari chat Telegram
+  bot.onText(/^\/skip(?:@\w+)?$/i, (msg) => {
+    if (!radioState.currentTrack) return;
+    const res = processSkipVote(msg.from?.id);
+
+    if (res.skipped) {
+      const info = res.forced
+        ? '⚡ <b>Owner Force Skip!</b> Langsung ganti kaset berikutnya...'
+        : '⏭ <b>Vote Skip tercapai!</b> Kaset diganti ke antrean berikutnya...';
+      return bot.sendMessage(msg.chat.id, info, { parse_mode: 'HTML' }).catch(() => {});
+    }
+
+    const state = getPublicState();
+    const statusText = res.removed
+      ? `↩️ Vote skip lo ditarik (${state.skipVotes}/${state.requiredSkips}).`
+      : `⏭ Vote skip masuk (${state.skipVotes}/${state.requiredSkips}). Kurang ${state.requiredSkips - state.skipVotes} suara lagi buat ganti lagu.`;
+
+    bot.sendMessage(msg.chat.id, statusText, { parse_mode: 'HTML' }).catch(() => {});
+  });
+
+  // Admin Only: /forceskip & /clearqueue
+  bot.onText(/^\/forceskip(?:@\w+)?$/i, (msg) => {
+    if (!isOwner(msg.from?.id)) {
+      return bot.sendMessage(msg.chat.id, '⛔ Khusus operator utama (Owner) aja bro. Pakai /skip buat voting ya.').catch(() => {});
+    }
+    playNextTrack();
+    bot.sendMessage(msg.chat.id, '⚡ <b>Force Skip!</b> Langsung lanjut kaset berikutnya.', { parse_mode: 'HTML' }).catch(() => {});
+  });
+
+  bot.onText(/^\/clearqueue(?:@\w+)?$/i, (msg) => {
+    if (!isOwner(msg.from?.id)) {
+      return bot.sendMessage(msg.chat.id, '⛔ Khusus operator utama (Owner) aja bro.').catch(() => {});
+    }
+    radioState.queue.length = 0;
+    broadcastState();
+    bot.sendMessage(msg.chat.id, '🧹 Daftar antrean udah dikosongin bersih.', { parse_mode: 'HTML' }).catch(() => {});
+  });
+
+  // Handler tombol inline Vote Skip di pesan grup
+  bot.on('callback_query', (query) => {
+    if (query.data !== 'tg_vote_skip') return;
+
+    const res = processSkipVote(query.from?.id);
+    const state = getPublicState();
+
+    if (res.skipped) {
+      bot.answerCallbackQuery(query.id, { text: 'Lagu berhasil di-skip!' }).catch(() => {});
+      bot.editMessageReplyMarkup(
+        buildDeckKeyboard('supergroup', false) || { inline_keyboard: [] },
+        { chat_id: query.message.chat.id, message_id: query.message.message_id }
+      ).catch(() => {});
+      return;
+    }
+
+    const alertMsg = res.removed
+      ? `Vote dibatalkan (${state.skipVotes}/${state.requiredSkips})`
+      : `Vote skip masuk (${state.skipVotes}/${state.requiredSkips})`;
+
+    bot.answerCallbackQuery(query.id, { text: alertMsg }).catch(() => {});
+    bot.editMessageReplyMarkup(
+      buildDeckKeyboard('supergroup', true) || { inline_keyboard: [] },
+      { chat_id: query.message.chat.id, message_id: query.message.message_id }
+    ).catch(() => {});
+  });
+
   bot.on('polling_error', (err) => {
     console.error('[MAS BRIAN Polling]:', err.message);
   });
 
-  // Notif ke grup tiap lagu baru mulai diputar
+  // Notif otomatis ke grup tiap lagu baru mulai diputar
   function notifyNowPlaying(track, queueLength) {
     if (!groupId || !track) return;
     if (!notifyAutoDj && track.requestedBy === 'AUTO-DJ') return;
@@ -191,11 +332,11 @@ function initTelegramBot({ radioState, broadcastState, getPublicState }) {
       `🎵 <b>${escapeHtml(track.title)}</b>\n` +
       `🎙 Request dari: <b>${escapeHtml(track.requestedBy)}</b>\n` +
       `📋 Sisa antrean: ${queueLength} lagu\n\n` +
-      `Merapat ke frekuensi bawah!`;
+      `Merapat ke deck atau titip salam pakai <code>/salam pesan</code>!`;
 
     bot.sendMessage(groupId, text, {
       parse_mode: 'HTML',
-      reply_markup: buildDeckKeyboard('supergroup')
+      reply_markup: buildDeckKeyboard('supergroup', true)
     }).catch((err) => console.error('[MAS BRIAN Group Notif Error]:', err.message));
   }
 
