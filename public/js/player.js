@@ -38,6 +38,16 @@ window.RedwavePlayer = (() => {
     return Math.max(0, (nowAdjusted - currentTrack.startedAt) / 1000);
   }
 
+  function getCurrentPositionSec() {
+    if (isReady && ytPlayer && hasTunedIn && typeof ytPlayer.getCurrentTime === 'function') {
+      const playerSec = ytPlayer.getCurrentTime();
+      if (typeof playerSec === 'number' && playerSec > 0) {
+        return playerSec;
+      }
+    }
+    return getExpectedElapsedSec();
+  }
+
   function startProgressLoop() {
     if (progressInterval) clearInterval(progressInterval);
     progressInterval = setInterval(() => {
@@ -71,7 +81,6 @@ window.RedwavePlayer = (() => {
       return;
     }
 
-    // Koreksi drift jika tertinggal/maju lebih dari 2.5 detik
     const actualSec = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : targetSec;
     if (Math.abs(actualSec - targetSec) > 2.5) {
       ytPlayer.seekTo(targetSec, true);
@@ -86,7 +95,6 @@ window.RedwavePlayer = (() => {
     }
   }
 
-  // Dipanggil otomatis oleh script YouTube IFrame API
   window.onYouTubeIframeAPIReady = function () {
     ytPlayer = new YT.Player('yt-player', {
       height: '10',
@@ -151,6 +159,7 @@ window.RedwavePlayer = (() => {
         syncAudioToTrack(false);
       }
     },
+    getCurrentPositionSec,
     setVolume(val) {
       const vol = Math.max(0, Math.min(100, Number(val)));
       if (isReady && ytPlayer) {
