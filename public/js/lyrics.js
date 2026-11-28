@@ -1,12 +1,12 @@
-// Modul Lirik Otomatis Ala Apple Music (Synced Auto-Scroll & Highlight)
+// Modul Apple Music Live Lyrics (Auto-Scroll Sinkron LRC + Estimasi Otomatis untuk Plain Lyrics)
 window.RedwaveLyrics = (() => {
-  let currentTrackId = null;
+  let loadedTrackId = null;
   let currentLines = [];
   let isSynced = false;
+  let trackDurationSec = 180;
   let activeIndex = -1;
-  let syncLoop = null;
-  let isVisible = true;
-  let userScrollingUntil = 0;
+  let syncTimer = null;
+  let userManualScrollUntil = 0;
 
   const lyricsPanel = document.getElementById('lyrics-panel');
   const lyricsScroll = document.getElementById('lyrics-scroll');
@@ -14,154 +14,134 @@ window.RedwaveLyrics = (() => {
 
   function escapeHtml(str) {
     return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
+      .replace(/&/g, '&')
+      .replace(/</g, '<')
+      .replace(/>/g, '>');
   }
 
-  // Jeda auto-scroll 3.5 detik jika user sedang scroll manual
-  lyricsScroll?.addEventListener(
-    'wheel',
-    () => {
-      userScrollingUntil = Date.now() + 3500;
-    },
-    { passive: true }
-  );
+  // Jeda auto-scroll sebentar kalau user lagi geser manual pakai jari/mouse
+  ['touchstart', 'wheel', 'pointerdown'].forEach((evt) => {
+    lyricsScroll?.addEventListener(evt, () => {
+      userManualScrollUntil = Date.now() + 3500;
+    }, { passive: true });
+  });
 
-  lyricsScroll?.addEventListener(
-    'touchmove',
-    () => {
-      userScrollingUntil = Date.now() + 3500;
-    },
-    { passive: true }
-  );
+  function scrollLineToCenter(el) {
+    if (!lyricsScroll || !el) return;
+    if (Date.now() < userManualScrollUntil) return;
 
-  function setStatusMessage(msg) {
-    if (!lyricsScroll) return;
-    lyricsScroll.innerHTML = `<div class="lyrics-placeholder">${escapeHtml(msg)}</div>`;
+    const targetTop = el.offsetTop - lyricsScroll.clientHeight / 2 + el.clientHeight / 2;
+    lyricsScroll.scrollTo({
+      top: Math.max(0, targetTop),
+      behavior: 'smooth'
+    });
   }
 
   function renderLines() {
     if (!lyricsScroll) return;
+
     if (!currentLines.length) {
-      setStatusMessage('Lirik tidak tersedia untuk lagu ini.');
+      lyricsScroll.innerHTML = '<div class="lyrics-placeholder">Lirik belum tersedia untuk lagu ini.</div>';
       return;
     }
 
     lyricsScroll.innerHTML = currentLines
-      .map(
-        (line, idx) =>
-          `<div class="lyric-line ${isSynced ? 'synced' : 'plain'}" data-idx="${idx}">${escapeHtml(line.text)}</div>`
-      )
+      .map((line, idx) => `<div class="lyric-line" data-idx="${idx}">${escapeHtml(line.text)}</div>`)
       .join('');
 
     lyricsScroll.scrollTop = 0;
   }
 
-  function updateActiveLine() {
-    if (!isSynced || !currentLines.length || !lyricsScroll || !isVisible) return;
+  function highlightActiveLine() {
+    if (!currentLines.length || !lyricsScroll) return;
 
-    const currentSec = window.RedwavePlayer?.getCurrentPositionSec
-      ? window.RedwavePlayer.getCurrentPositionSec()
-      : 0;
+    const posSec = window.RedwavePlayer?.getCurrentPositionSec?.() || 0;
+    let nextIdx = -1;
 
-    // Cari baris lirik aktif dengan offset 0.25 detik agar terasa pas dengan vokal
-    let foundIdx = -1;
-    for (let i = 0; i < currentLines.length; i++) {
-      if (currentLines[i].time !== null && currentLines[i].time <= currentSec + 0.25) {
-        foundIdx = i;
-      } else {
-        break;
+    if (isSynced) {
+      for (let i = 0; i < currentLines.length; i++) {
+        if (posSec >= currentLines[i].time - 0.25) {
+          nextIdx = i;
+        } else {
+          break;
+        }
       }
+    } else {
+      // Estimasi progres baris otomatis jika LRCLIB hanya punya plain lyrics
+      const effectiveDur = Math.max(30, trackDurationSec - 12);
+      const ratio = Math.max(0, Math.min(0.99, Math.max(0, posSec - 4) / effectiveDur));
+      nextIdx = Math.floor(ratio * currentLines.length);
     }
 
-    if (foundIdx === activeIndex) return;
-    activeIndex = foundIdx;
+    if (nextIdx === activeIndex) return;
+    activeIndex = nextIdx;
 
-    const lineEls = lyricsScroll.querySelectorAll('.lyric-line');
-    lineEls.forEach((el, idx) => {
-      el.classList.toggle('active', idx === activeIndex);
-      el.classList.toggle('past', activeIndex >= 0 && idx < activeIndex);
+    const nodes = lyricsScroll.querySelectorAll('.lyric-line');
+    nodes.forEach((node, idx) => {
+      node.classList.toggle('active', idx === activeIndex);
+      node.classList.toggle('past', idx < activeIndex);
     });
 
-    if (activeIndex >= 0 && lineEls[activeIndex] && Date.now() > userScrollingUntil) {
-      const targetEl = lineEls[activeIndex];
-      const containerHeight = lyricsScroll.clientHeight;
-      const targetScrollTop =
-        targetEl.offsetTop - lyricsScroll.offsetTop - containerHeight / 2 + targetEl.clientHeight / 2;
-
-      lyricsScroll.scrollTo({
-        top: Math.max(0, targetScrollTop),
-        behavior: 'smooth'
-      });
+    if (activeIndex >= 0 && nodes[activeIndex]) {
+      scrollLineToCenter(nodes[activeIndex]);
     }
   }
 
   function startSyncLoop() {
-    if (syncLoop) clearInterval(syncLoop);
-    syncLoop = setInterval(updateActiveLine, 250);
+    if (syncTimer) clearInterval(syncTimer);
+    syncTimer = setInterval(highlightActiveLine, 300);
   }
 
   async function loadTrackLyrics(track) {
-    if (!track || !track.id || track.id === currentTrackId) return;
-    currentTrackId = track.id;
+    if (!track || !track.title) return;
+    if (track.id === loadedTrackId) return;
+
+    loadedTrackId = track.id;
+    trackDurationSec = Number(track.duration) || 180;
     currentLines = [];
     isSynced = false;
     activeIndex = -1;
 
     if (lyricsBadge) lyricsBadge.textContent = 'MENCARI...';
-    setStatusMessage('Mencari lirik lagu...');
+    if (lyricsScroll) {
+      lyricsScroll.innerHTML = '<div class="lyrics-placeholder">Memuat lirik sinkron...</div>';
+    }
 
     try {
       const params = new URLSearchParams({
-        title: track.title || '',
-        duration: String(track.duration || 0)
+        title: track.title,
+        duration: String(trackDurationSec)
       });
       const res = await fetch(`/api/lyrics?${params.toString()}`);
       const data = await res.json();
 
-      // Pastikan lagu belum berganti selama proses fetch
-      if (currentTrackId !== track.id) return;
+      if (track.id !== loadedTrackId) return;
 
-      if (!data.found || !Array.isArray(data.lines) || !data.lines.length) {
-        if (lyricsBadge) lyricsBadge.textContent = 'NO LYRICS';
-        setStatusMessage('Lirik belum tersedia untuk lagu ini.');
-        return;
-      }
-
-      currentLines = data.lines;
-      isSynced = Boolean(data.synced);
-      if (lyricsBadge) {
-        lyricsBadge.textContent = isSynced ? 'SYNCED' : 'PLAIN TEXT';
-      }
-
-      renderLines();
-      if (isSynced) {
+      if (data.found && Array.isArray(data.lines) && data.lines.length > 0) {
+        currentLines = data.lines;
+        isSynced = Boolean(data.synced);
+        if (lyricsBadge) lyricsBadge.textContent = isSynced ? 'SYNCED LRC' : 'AUTO-SCROLL';
+        renderLines();
         startSyncLoop();
-        updateActiveLine();
-      } else if (syncLoop) {
-        clearInterval(syncLoop);
-        syncLoop = null;
+        highlightActiveLine();
+      } else {
+        if (lyricsBadge) lyricsBadge.textContent = 'NO LYRICS';
+        renderLines();
       }
     } catch {
-      if (currentTrackId === track.id) {
-        if (lyricsBadge) lyricsBadge.textContent = 'OFFLINE';
-        setStatusMessage('Gagal memuat lirik.');
+      if (lyricsBadge) lyricsBadge.textContent = 'OFFLINE';
+      if (lyricsScroll) {
+        lyricsScroll.innerHTML = '<div class="lyrics-placeholder">Gagal memuat lirik.</div>';
       }
     }
-  }
-
-  function toggleVisibility() {
-    isVisible = !isVisible;
-    lyricsPanel?.classList.toggle('hidden', !isVisible);
-    if (isVisible && isSynced) {
-      updateActiveLine();
-    }
-    return isVisible;
   }
 
   return {
     loadTrackLyrics,
-    toggleVisibility
+    toggleVisibility() {
+      if (!lyricsPanel) return true;
+      lyricsPanel.classList.toggle('hidden');
+      return !lyricsPanel.classList.contains('hidden');
+    }
   };
 })();
