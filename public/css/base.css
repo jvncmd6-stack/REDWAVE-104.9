@@ -43,7 +43,7 @@ body {
 .ambient-backdrop {
   position: fixed;
   inset: 0;
-  z-index: -1;
+  z-index: -2;
   overflow: hidden;
   pointer-events: none;
 }
@@ -88,15 +88,17 @@ body {
   background: radial-gradient(circle at 50% 15%, rgba(7, 7, 10, 0.25) 0%, rgba(7, 7, 10, 0.88) 88%);
 }
 
-/* Off-screen YouTube Player (240x135 agar audio tidak diputus browser) */
+/* In-Viewport Invisible YouTube Engine (Mobile Safari & Telegram WebView Safe) */
 #yt-hidden-wrapper {
   position: fixed;
-  left: -9999px;
-  top: -9999px;
-  width: 240px;
-  height: 135px;
-  opacity: 1;
+  right: 8px;
+  bottom: 8px;
+  width: 200px;
+  height: 200px;
+  opacity: 0.01;
+  z-index: -1;
   pointer-events: none;
+  overflow: hidden;
 }
 
 /* Liquid Glass Modal Overlay */
