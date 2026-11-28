@@ -1,4 +1,4 @@
-// Kontrol UI Spotify × Apple Music, Dynamic Ambient Cover, Socket.io & Mas Brian FX
+// Kontrol UI Spotify × Apple Music, Dynamic Ambient Cover, Live Lyrics, Socket.io & Mas Brian FX
 (() => {
   const socket = io();
   const tg = window.Telegram?.WebApp;
@@ -10,6 +10,8 @@
   const btnTuneIn = document.getElementById('btn-tune-in');
 
   const listenerCountEl = document.getElementById('listener-count');
+  const btnLyrics = document.getElementById('btn-lyrics');
+  const lyricsBtnLabel = document.getElementById('lyrics-btn-label');
   const btnTts = document.getElementById('btn-tts');
   const ttsLabel = document.getElementById('tts-label');
   const btnMute = document.getElementById('btn-mute');
@@ -74,6 +76,14 @@
     window.RedwavePlayer.tuneIn();
     window.RedwaveFX?.enableAudioFX();
     tuneOverlay?.classList.add('hidden');
+  });
+
+  // Toggle Panel Apple Music Lyrics
+  btnLyrics?.addEventListener('click', () => {
+    if (!window.RedwaveLyrics) return;
+    const shown = window.RedwaveLyrics.toggleVisibility();
+    if (lyricsBtnLabel) lyricsBtnLabel.textContent = shown ? 'LYRICS: ON' : 'LYRICS: OFF';
+    btnLyrics.classList.toggle('active', shown);
   });
 
   // Toggle Suara DJ TTS Mas Brian
@@ -248,6 +258,7 @@
       if (trackRequester) trackRequester.textContent = `REQ BY: ${state.currentTrack.requestedBy}`;
       updateAmbientArt(state.currentTrack.thumbnail);
       window.RedwavePlayer.updateTrack(state.currentTrack, state.serverTime);
+      window.RedwaveLyrics?.loadTrackLyrics(state.currentTrack);
     }
 
     renderQueue(state.queue || []);
