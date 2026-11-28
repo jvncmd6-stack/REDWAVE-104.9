@@ -1,6 +1,7 @@
-// Mesin sinkronisasi YouTube IFrame Player (Mobile WebView & Safari Audio Unlock)
+// Mesin sinkronisasi YouTube IFrame Player (Race-Condition Safe + Mobile Audio Unlock)
 window.RedwavePlayer = (() => {
   let ytPlayer = null;
+  let playerInitialized = false;
   let isReady = false;
   let hasTunedIn = false;
   let isMuted = false;
@@ -127,7 +128,10 @@ window.RedwavePlayer = (() => {
     }
   }
 
-  window.onYouTubeIframeAPIReady = function () {
+  function createYTPlayer() {
+    if (playerInitialized || !window.YT || !window.YT.Player) return;
+    playerInitialized = true;
+
     ytPlayer = new YT.Player('yt-player', {
       height: '120',
       width: '200',
@@ -177,7 +181,20 @@ window.RedwavePlayer = (() => {
         }
       }
     });
-  };
+  }
+
+  // Tangkap baik jika YouTube API siap belakangan maupun jika sudah siap duluan
+  window.onYouTubeIframeAPIReady = createYTPlayer;
+  if (window.YT && window.YT.Player) {
+    createYTPlayer();
+  } else {
+    const apiCheck = setInterval(() => {
+      if (window.YT && window.YT.Player) {
+        clearInterval(apiCheck);
+        createYTPlayer();
+      }
+    }, 200);
+  }
 
   return {
     onUnplayable(cb) {
@@ -185,6 +202,7 @@ window.RedwavePlayer = (() => {
     },
     tuneIn() {
       hasTunedIn = true;
+      createYTPlayer();
       startLoops();
       if (isReady && ytPlayer) {
         ytPlayer.unMute();
@@ -203,6 +221,7 @@ window.RedwavePlayer = (() => {
       }
       const isNewTrack = !currentTrack || (track && currentTrack.id !== track.id);
       currentTrack = track;
+      createYTPlayer();
       startLoops();
       if (isReady && currentTrack) {
         syncAudioToTrack(isNewTrack);
