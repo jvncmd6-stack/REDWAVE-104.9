@@ -88,19 +88,32 @@ body {
   background: radial-gradient(circle at 50% 15%, rgba(7, 7, 10, 0.25) 0%, rgba(7, 7, 10, 0.88) 88%);
 }
 
-/* In-Viewport YouTube Engine (opacity: 1 di balik app-shell agar lolos proteksi WebView HP) */
+/* Mini Corner YouTube Engine (Tidak menumpuk di belakang cover) */
 #yt-hidden-wrapper {
   position: fixed;
-  top: 90px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 200px;
-  height: 120px;
-  opacity: 1;
-  z-index: 0;
+  right: 14px;
+  bottom: 78px;
+  width: 48px;
+  height: 48px;
+  opacity: 0.03;
+  z-index: 5;
   pointer-events: none;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: 12px;
+}
+
+/* Jika WebView HP memblokir autoplay, terima sentuhan langsung di area cover */
+#yt-hidden-wrapper.needs-gesture {
+  top: 140px;
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  transform: translateX(-50%);
+  width: 180px;
+  height: 180px;
+  opacity: 0.02;
+  z-index: 25;
+  pointer-events: auto;
 }
 
 /* Liquid Glass Modal Overlay */
