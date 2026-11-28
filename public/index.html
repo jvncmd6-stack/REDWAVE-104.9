@@ -3,146 +3,155 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>REDWAVE 104.9 — Live Frequency</title>
+  <title>REDWAVE 104.9 — Liquid Broadcast</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/base.css" />
   <link rel="stylesheet" href="/css/deck.css" />
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
-  <!-- Dynamic Blurred Album Art Backdrop -->
+  <!-- Dynamic Apple Music Ambient Backdrop -->
   <div class="ambient-backdrop" aria-hidden="true">
     <div id="ambient-art" class="ambient-art"></div>
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
     <div class="ambient-vignette"></div>
   </div>
 
-  <!-- Tune-In Glass Overlay -->
+  <!-- Liquid Glass Welcome / Returning Overlay -->
   <div id="tune-overlay" class="tune-overlay">
-    <div class="tune-card">
+    <div class="liquid-modal">
       <div class="freq-pill">
         <span class="pulse-dot"></span>
-        <span>LIVE FREQUENCY • 104.9 FM</span>
-      </div>
-      <h1>REDWAVE<span class="accent">.</span></h1>
-      <p>Dengerin musik bareng warga di detik yang sama persis. Dipandu langsung oleh operator <strong>Mas Brian</strong>.</p>
-
-      <div class="input-group">
-        <label for="alias-input">NAMA / CALLSIGN KAMU</label>
-        <input type="text" id="alias-input" maxlength="24" placeholder="Contoh: @username atau nama panggilan" />
+        <span>REDWAVE 104.9 FM • LIVE</span>
       </div>
 
-      <button id="btn-tune-in" class="btn-tune">
-        <span>Mulai Dengarkan Siaran</span>
+      <!-- Mode 1: Pengguna Baru -->
+      <div id="new-user-box">
+        <h1>REDWAVE<span class="accent">.</span></h1>
+        <p class="modal-desc">Siaran musik sinkron real-time bareng warga. Dipandu operator <strong>Mas Brian</strong>.</p>
+        <div class="input-group">
+          <label for="alias-input">NAMA / CALLSIGN KAMU (CUKUP SEKALI)</label>
+          <input type="text" id="alias-input" maxlength="24" placeholder="Ketik nama panggilan..." autocomplete="off" />
+        </div>
+      </div>
+
+      <!-- Mode 2: Pengguna Lama (Selamat Kembali) -->
+      <div id="returning-user-box" class="hidden">
+        <div class="welcome-kicker">FREKUENSI TERHUBUNG</div>
+        <h2 class="welcome-title">Selamat kembali, <span id="saved-user-name" class="accent">Warga</span></h2>
+        <p class="modal-desc">Siaran sedang mengudara. Ketuk tombol di bawah untuk mengaktifkan suara deck.</p>
+        <button type="button" id="btn-switch-name" class="link-subtle">Ganti nama panggilan</button>
+      </div>
+
+      <button id="btn-tune-in" class="btn-liquid-primary">
+        <span>Masuk & Aktifkan Audio</span>
       </button>
     </div>
   </div>
 
-  <!-- Hidden YouTube Audio Engine -->
+  <!-- Off-screen YouTube Engine (240x135 agar tidak di-suspend browser) -->
   <div id="yt-hidden-wrapper" aria-hidden="true">
     <div id="yt-player"></div>
   </div>
 
-  <div class="app-container">
-    <!-- Top Glass Navigation Bar -->
-    <header class="glass-header">
+  <div class="app-shell">
+    <!-- Top iOS Liquid Glass Header -->
+    <header class="liquid-topbar">
       <div class="brand-wrap">
         <div class="station-badge">104.9</div>
-        <div>
+        <div class="brand-texts">
           <div class="brand-name">REDWAVE <span class="accent">FM</span></div>
-          <div class="brand-sub">OP: MAS BRIAN • SYNCED STREAM</div>
+          <div class="brand-sub" id="user-greeting-bar">OP: MAS BRIAN • SYNCED</div>
         </div>
       </div>
 
-      <div class="header-actions">
-        <div class="status-chip" title="Pendengar Aktif">
+      <div class="topbar-controls">
+        <button type="button" id="btn-edit-alias" class="glass-pill pill-user" title="Ubah Callsign">
           <span class="live-indicator"></span>
+          <span id="current-user-pill">Warga</span>
+        </button>
+
+        <div class="glass-pill" title="Pendengar Aktif">
           <span id="listener-count">1</span>
-          <span class="chip-text">Listening</span>
+          <span class="pill-muted">On Air</span>
         </div>
 
-        <button id="btn-lyrics" class="chip-btn active" title="Tampilkan / Sembunyikan Lirik">
-          <span id="lyrics-btn-label">LYRICS: ON</span>
+        <button type="button" id="btn-tts" class="glass-pill pill-toggle active" title="Suara DJ Mas Brian">
+          <span id="tts-label">DJ: ON</span>
         </button>
 
-        <button id="btn-tts" class="chip-btn active" title="Suara DJ Mas Brian">
-          <span id="tts-label">DJ TTS: ON</span>
-        </button>
-
-        <button id="btn-mute" class="chip-btn" title="Mute / Unmute">
-          <span id="mute-label">VOL: ON</span>
+        <button type="button" id="btn-mute" class="glass-pill pill-toggle" title="Mute / Unmute">
+          <span id="mute-label">🔊</span>
         </button>
       </div>
     </header>
 
-    <!-- Live Shoutout Marquee Strip -->
-    <div class="shoutout-strip">
-      <span class="strip-badge">ON AIR</span>
-      <div class="strip-marquee">
+    <!-- Shoutout Ticker Bar -->
+    <div class="liquid-ticker">
+      <span class="ticker-badge">LIVE</span>
+      <div class="ticker-viewport">
         <div id="ticker-content" class="ticker-content">
           Selamat datang di REDWAVE 104.9 — Request lagu favoritmu atau titip salam ke udara...
         </div>
       </div>
     </div>
 
-    <!-- Main Two-Column Spotify/Apple Music Workspace -->
-    <main class="workspace-grid">
-      <!-- Left: Now Playing Artwork Stage + Apple Music Lyrics + Live Shoutout -->
-      <section class="glass-card now-playing-card">
-        <div class="card-top-row">
-          <span class="section-kicker">NOW PLAYING</span>
-          <span id="sync-status" class="sync-badge">SYNCED</span>
+    <!-- Main Adaptive Workspace (Desktop 2-Column / Mobile Tabbed) -->
+    <main class="main-workspace" id="main-workspace" data-mobile-tab="player">
+      <!-- Column 1: Apple Music Now Playing & Lyrics -->
+      <section class="liquid-panel panel-player" data-section="player">
+        <div class="panel-top">
+          <span class="kicker">NOW BROADCASTING</span>
+          <span id="sync-status" class="status-badge">SYNCED</span>
         </div>
 
-        <!-- Artwork + Vinyl Peek + Floating Emoji Layer -->
-        <div class="artwork-stage">
+        <!-- Artwork + Vinyl + Reactions -->
+        <div class="stage-container">
           <div id="vinyl-fx-layer" class="vinyl-fx-layer"></div>
           <div id="dj-speaking-badge" class="dj-speaking-badge hidden">🎙 MAS BRIAN ON MIC</div>
 
-          <div class="artwork-composite">
-            <img id="track-thumb" src="https://i.ytimg.com/vi/7J88_k2sV5k/hqdefault.jpg" alt="Album Art" class="cover-art" />
-            <div class="vinyl-disc" id="vinyl-disc">
-              <div class="vinyl-inner"></div>
+          <div class="artwork-pair">
+            <img id="track-thumb" src="https://i.ytimg.com/vi/7J88_k2sV5k/hqdefault.jpg" alt="Cover" class="album-cover" />
+            <div class="vinyl-record" id="vinyl-disc">
+              <div class="vinyl-core"></div>
             </div>
           </div>
         </div>
 
-        <!-- Track Info & Equalizer -->
-        <div class="track-details">
-          <div class="track-header-row">
-            <div class="track-titles">
+        <!-- Track Title & EQ -->
+        <div class="track-meta-box">
+          <div class="meta-row">
+            <div class="meta-titles">
               <h1 id="track-title" class="track-title">Menghubungkan Frekuensi...</h1>
-              <div id="track-requester" class="track-subtitle">REQ BY: AUTO-DJ</div>
+              <div id="track-requester" class="track-req">REQ BY: AUTO-DJ</div>
             </div>
-
             <div class="eq-bars" id="eq-bars" aria-hidden="true">
               <span></span><span></span><span></span><span></span><span></span>
             </div>
           </div>
 
-          <!-- Apple Music Style Scrubber -->
-          <div class="scrubber-box">
-            <div class="progress-track">
-              <div id="progress-fill" class="progress-fill"></div>
+          <!-- Progress Scrubber -->
+          <div class="scrubber-wrap">
+            <div class="scrubber-track">
+              <div id="progress-fill" class="scrubber-fill"></div>
             </div>
-            <div class="time-labels">
+            <div class="scrubber-times">
               <span id="time-current">00:00</span>
               <span id="time-total">00:00</span>
             </div>
           </div>
 
-          <!-- Player Controls & Floating Reactions -->
-          <div class="player-toolbar">
-            <div class="volume-box">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-              </svg>
+          <!-- Controls & Reactions -->
+          <div class="control-dock">
+            <div class="vol-slider-wrap">
+              <span class="vol-icon">🔈</span>
               <input type="range" id="volume-slider" min="0" max="100" value="85" />
             </div>
 
-            <div class="reaction-pills">
+            <div class="emoji-dock">
               <button type="button" class="btn-react" data-emoji="🔥">🔥</button>
               <button type="button" class="btn-react" data-emoji="💔">💔</button>
               <button type="button" class="btn-react" data-emoji="🎸">🎸</button>
@@ -151,63 +160,79 @@
               <button type="button" class="btn-react" data-emoji="💀">💀</button>
             </div>
 
-            <button id="btn-skip" class="btn-skip">
+            <button type="button" id="btn-skip" class="btn-skip-pill">
               Skip • <span id="skip-count">0/1</span>
             </button>
           </div>
         </div>
 
-        <!-- Apple Music Style Live Lyrics Panel -->
-        <div id="lyrics-panel" class="lyrics-panel">
-          <div class="card-top-row">
-            <span class="section-kicker">LYRICS</span>
-            <span id="lyrics-sync-badge" class="sync-badge">STANDBY</span>
+        <!-- Apple Music Live Lyrics Card -->
+        <div id="lyrics-panel" class="lyrics-card">
+          <div class="panel-top">
+            <span class="kicker">LYRICS</span>
+            <span id="lyrics-sync-badge" class="status-badge">STANDBY</span>
           </div>
-          <div id="lyrics-scroll" class="lyrics-scroll">
+          <div id="lyrics-scroll" class="lyrics-viewport">
             <div class="lyrics-placeholder">Menunggu lagu diputar...</div>
           </div>
         </div>
+      </section>
 
-        <!-- Live Shoutout Feed -->
-        <div class="shoutout-section">
-          <div class="card-top-row">
-            <span class="section-kicker">LIVE SHOUTOUT & SALAM</span>
-            <span class="muted-hint">Dibacain Mas Brian otomatis</span>
+      <!-- Column 2: Spotify Queue & Live Shoutout -->
+      <section class="right-column">
+        <!-- Search & Upvote Queue -->
+        <div class="liquid-panel panel-queue" data-section="queue">
+          <div class="panel-top">
+            <span class="kicker">UP NEXT • ANTREAN</span>
+            <span id="queue-count" class="status-badge">0 lagu</span>
           </div>
 
-          <div id="shoutout-list" class="shoutout-feed"></div>
+          <form id="search-form" class="glass-input-bar">
+            <input type="text" id="search-input" placeholder="Cari lagu atau artis..." autocomplete="off" />
+            <button type="submit" id="btn-search" class="btn-solid-accent">Cari</button>
+          </form>
 
-          <form id="shoutout-form" class="pill-form">
-            <input type="text" id="shoutout-input" maxlength="140" placeholder="Tulis salam atau pesan buat warga..." autocomplete="off" />
-            <button type="submit" class="btn-accent">Kirim</button>
+          <div id="search-results" class="search-results-box hidden"></div>
+
+          <div id="queue-list" class="queue-list-scroll">
+            <div class="empty-box">
+              Antrean kosong. Auto-DJ sedang memutar playlist pilihan. Cari lagu di atas untuk request!
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Shoutout & Salam -->
+        <div class="liquid-panel panel-chat" data-section="chat">
+          <div class="panel-top">
+            <span class="kicker">LIVE SHOUTOUT & SALAM</span>
+            <span class="pill-muted">Auto-TTS Mas Brian</span>
+          </div>
+
+          <div id="shoutout-list" class="shoutout-scroll"></div>
+
+          <form id="shoutout-form" class="glass-input-bar">
+            <input type="text" id="shoutout-input" maxlength="140" placeholder="Titip salam atau pesan ke udara..." autocomplete="off" />
+            <button type="submit" class="btn-solid-accent">Kirim</button>
           </form>
         </div>
       </section>
-
-      <!-- Right: Spotify-Style Search & Upvote Queue -->
-      <section class="glass-card queue-card">
-        <div class="card-top-row">
-          <span class="section-kicker">UP NEXT • ANTREAN</span>
-          <span id="queue-count" class="count-pill">0 lagu</span>
-        </div>
-
-        <!-- Search Bar -->
-        <form id="search-form" class="pill-form search-box">
-          <input type="text" id="search-input" placeholder="Cari lagu atau artis untuk di-request..." autocomplete="off" />
-          <button type="submit" id="btn-search" class="btn-accent">Cari</button>
-        </form>
-
-        <!-- Search Results List -->
-        <div id="search-results" class="search-dropdown hidden"></div>
-
-        <!-- Upvote Queue List -->
-        <div id="queue-list" class="queue-scroll">
-          <div class="empty-queue">
-            Belum ada antrean lagu. Auto-DJ sedang memutar playlist pilihan. Cari lagu di atas untuk masuk antrean!
-          </div>
-        </div>
-      </section>
     </main>
+
+    <!-- Mobile iOS Floating Liquid Tab Bar -->
+    <nav class="mobile-liquid-nav" aria-label="Navigasi Mobile">
+      <button type="button" class="nav-tab active" data-target="player">
+        <span class="nav-icon">💿</span>
+        <span>Deck</span>
+      </button>
+      <button type="button" class="nav-tab" data-target="queue">
+        <span class="nav-icon">🎶</span>
+        <span>Antrean</span>
+      </button>
+      <button type="button" class="nav-tab" data-target="chat">
+        <span class="nav-icon">🎙</span>
+        <span>Salam</span>
+      </button>
+    </nav>
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
