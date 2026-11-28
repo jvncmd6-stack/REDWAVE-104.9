@@ -1,4 +1,4 @@
-// Mesin sinkronisasi YouTube IFrame Player (Race-Condition Safe + Mobile Audio Unlock)
+// Mesin YouTube IFrame Player khusus Telegram Mobile WebView (Auto-Unlock + Gesture Fallback)
 window.RedwavePlayer = (() => {
   let ytPlayer = null;
   let playerInitialized = false;
@@ -12,6 +12,7 @@ window.RedwavePlayer = (() => {
   let watchdogInterval = null;
   let onUnplayableCallback = null;
   let lastReportedVideoId = '';
+  let unlockBanner = null;
 
   const vinylDisc = document.getElementById('vinyl-disc');
   const eqBars = document.getElementById('eq-bars');
@@ -53,6 +54,16 @@ window.RedwavePlayer = (() => {
     return getExpectedElapsedSec();
   }
 
+  function unlockAudioContext() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        if (ctx.state === 'suspended') ctx.resume();
+      }
+    } catch {}
+  }
+
   function ensureAudioAudible() {
     if (!isReady || !ytPlayer || !hasTunedIn) return;
     if (!isMuted) {
@@ -60,6 +71,71 @@ window.RedwavePlayer = (() => {
       if (ytPlayer.setVolume) ytPlayer.setVolume(savedVolume);
     }
   }
+
+  function hideUnlockBanner() {
+    if (unlockBanner) {
+      unlockBanner.style.display = 'none';
+    }
+  }
+
+  function forcePlayFromGesture() {
+    unlockAudioContext();
+    if (!isReady || !ytPlayer || !currentTrack) return;
+    ytPlayer.unMute();
+    ytPlayer.setVolume(savedVolume);
+    const state = ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1;
+    if (state !== YT.PlayerState.PLAYING) {
+      const targetSec = getExpectedElapsedSec();
+      ytPlayer.loadVideoById({
+        videoId: currentTrack.videoId,
+        startSeconds: targetSec
+      });
+      ytPlayer.unMute();
+      ytPlayer.setVolume(savedVolume);
+      ytPlayer.playVideo();
+    }
+    hideUnlockBanner();
+  }
+
+  // Tombol darurat khusus WebView ponsel jika OS menahan autoplay pada sentuhan pertama
+  function showUnlockBanner() {
+    if (!unlockBanner) {
+      unlockBanner = document.createElement('button');
+      unlockBanner.type = 'button';
+      unlockBanner.textContent = '🔊 Tap di sini untuk membunyikan audio';
+      Object.assign(unlockBanner.style, {
+        position: 'fixed',
+        top: '74px',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        zIndex: '950',
+        background: 'linear-gradient(135deg, #ff4d70, #e11d48)',
+        color: '#fff',
+        border: '1px solid rgba(255,255,255,0.35)',
+        borderRadius: '999px',
+        padding: '10px 18px',
+        fontFamily: 'Plus Jakarta Sans, sans-serif',
+        fontSize: '12.5px',
+        fontWeight: '700',
+        boxShadow: '0 10px 28px rgba(255, 55, 95, 0.5)',
+        cursor: 'pointer'
+      });
+      unlockBanner.addEventListener('click', forcePlayFromGesture);
+      document.body.appendChild(unlockBanner);
+    }
+    unlockBanner.style.display = 'block';
+  }
+
+  // Setiap sentuhan layar di ponsel setelah Tune-In ikut memicu play jika belum berbunyi
+  ['touchstart', 'click'].forEach((evt) => {
+    document.addEventListener(evt, () => {
+      if (!hasTunedIn || !isReady || !ytPlayer || !currentTrack) return;
+      const state = ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1;
+      if (state !== YT.PlayerState.PLAYING && state !== YT.PlayerState.BUFFERING) {
+        forcePlayFromGesture();
+      }
+    }, { passive: true });
+  });
 
   function startLoops() {
     if (progressInterval) clearInterval(progressInterval);
@@ -78,18 +154,15 @@ window.RedwavePlayer = (() => {
     watchdogInterval = setInterval(() => {
       if (!isReady || !ytPlayer || !hasTunedIn || !currentTrack) return;
       const state = ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1;
-      if (
-        state === YT.PlayerState.UNSTARTED ||
-        state === YT.PlayerState.PAUSED ||
-        state === YT.PlayerState.CUED ||
-        state === -1
-      ) {
+      if (state === YT.PlayerState.PLAYING) {
+        ensureAudioAudible();
+        hideUnlockBanner();
+      } else if (state !== YT.PlayerState.BUFFERING) {
         ensureAudioAudible();
         ytPlayer.playVideo();
-      } else if (state === YT.PlayerState.PLAYING) {
-        ensureAudioAudible();
+        showUnlockBanner();
       }
-    }, 2000);
+    }, 2600);
   }
 
   function syncAudioToTrack(forceReload = false) {
@@ -100,16 +173,20 @@ window.RedwavePlayer = (() => {
     const loadedId = loadedData ? loadedData.video_id : null;
 
     if (forceReload || loadedId !== currentTrack.videoId) {
-      ytPlayer.loadVideoById({
-        videoId: currentTrack.videoId,
-        startSeconds: targetSec
-      });
-      if (!hasTunedIn) {
-        ytPlayer.mute();
-      } else {
+      if (hasTunedIn) {
+        ytPlayer.loadVideoById({
+          videoId: currentTrack.videoId,
+          startSeconds: targetSec
+        });
         ensureAudioAudible();
+        ytPlayer.playVideo();
+      } else {
+        // Cue video lebih dulu saat overlay masih terbuka agar siap instan saat user tap
+        ytPlayer.cueVideoById({
+          videoId: currentTrack.videoId,
+          startSeconds: targetSec
+        });
       }
-      ytPlayer.playVideo();
       return;
     }
 
@@ -122,9 +199,11 @@ window.RedwavePlayer = (() => {
       }, 1500);
     }
 
-    if (hasTunedIn) ensureAudioAudible();
-    if (ytPlayer.getPlayerState && ytPlayer.getPlayerState() !== YT.PlayerState.PLAYING) {
-      ytPlayer.playVideo();
+    if (hasTunedIn) {
+      ensureAudioAudible();
+      if (ytPlayer.getPlayerState && ytPlayer.getPlayerState() !== YT.PlayerState.PLAYING) {
+        ytPlayer.playVideo();
+      }
     }
   }
 
@@ -139,17 +218,21 @@ window.RedwavePlayer = (() => {
         autoplay: 1,
         controls: 0,
         disablekb: 1,
+        enablejsapi: 1,
         fs: 0,
         modestbranding: 1,
+        origin: window.location.origin,
         playsinline: 1,
         rel: 0
       },
       events: {
-        onReady: () => {
+        onReady: (event) => {
           isReady = true;
-          if (!hasTunedIn) {
-            ytPlayer.mute();
-          }
+          try {
+            const iframe = event.target.getIframe();
+            if (iframe) iframe.setAttribute('allow', 'autoplay; encrypted-media');
+          } catch {}
+
           if (currentTrack) {
             syncAudioToTrack(true);
           }
@@ -160,7 +243,10 @@ window.RedwavePlayer = (() => {
         },
         onStateChange: (event) => {
           if (event.data === YT.PlayerState.PLAYING) {
-            if (hasTunedIn) ensureAudioAudible();
+            if (hasTunedIn) {
+              ensureAudioAudible();
+              hideUnlockBanner();
+            }
             setVisualActive(true);
             if (syncStatusEl) syncStatusEl.textContent = 'SYNCED';
           } else if (event.data === YT.PlayerState.BUFFERING) {
@@ -183,7 +269,6 @@ window.RedwavePlayer = (() => {
     });
   }
 
-  // Tangkap baik jika YouTube API siap belakangan maupun jika sudah siap duluan
   window.onYouTubeIframeAPIReady = createYTPlayer;
   if (window.YT && window.YT.Player) {
     createYTPlayer();
@@ -193,7 +278,7 @@ window.RedwavePlayer = (() => {
         clearInterval(apiCheck);
         createYTPlayer();
       }
-    }, 200);
+    }, 150);
   }
 
   return {
@@ -202,17 +287,16 @@ window.RedwavePlayer = (() => {
     },
     tuneIn() {
       hasTunedIn = true;
+      unlockAudioContext();
       createYTPlayer();
       startLoops();
       if (isReady && ytPlayer) {
         ytPlayer.unMute();
         ytPlayer.setVolume(savedVolume);
-        const state = ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1;
-        if (currentTrack && state !== YT.PlayerState.PLAYING) {
+        if (currentTrack) {
           syncAudioToTrack(true);
-        } else {
-          ytPlayer.playVideo();
         }
+        ytPlayer.playVideo();
       }
     },
     updateTrack(track, serverTime) {
