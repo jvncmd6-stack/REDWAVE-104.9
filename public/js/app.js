@@ -1,4 +1,4 @@
-// Kontrol UI, Socket.io, Pencarian Lagu, Antrean & Shoutout REDWAVE 104.9
+// Kontrol UI, Socket.io, Pencarian Lagu, Antrean, Shoutout & Reactions REDWAVE 104.9
 (() => {
   const socket = io();
   const tg = window.Telegram?.WebApp;
@@ -9,6 +9,8 @@
   const btnTuneIn = document.getElementById('btn-tune-in');
 
   const listenerCountEl = document.getElementById('listener-count');
+  const btnTts = document.getElementById('btn-tts');
+  const ttsLabel = document.getElementById('tts-label');
   const btnMute = document.getElementById('btn-mute');
   const muteLabel = document.getElementById('mute-label');
   const volumeSlider = document.getElementById('volume-slider');
@@ -49,18 +51,27 @@
 
   function escapeHtml(str) {
     return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/&/g, '&')
+      .replace(/</g, '<')
+      .replace(/>/g, '>')
+      .replace(/"/g, '"');
   }
 
-  // Masuk ke frekuensi (membuka izin audio browser)
+  // Masuk ke frekuensi (membuka izin audio & TTS browser)
   btnTuneIn?.addEventListener('click', () => {
     const name = aliasInput?.value.trim() || '';
     socket.emit('register_user', { name, tgId: tgUserId });
     window.RedwavePlayer.tuneIn();
+    window.RedwaveFX?.enableAudioFX();
     tuneOverlay?.classList.add('hidden');
+  });
+
+  // Toggle Suara DJ TTS
+  btnTts?.addEventListener('click', () => {
+    if (!window.RedwaveFX) return;
+    const enabled = window.RedwaveFX.toggleTTS();
+    if (ttsLabel) ttsLabel.textContent = enabled ? 'DJ TTS: ON' : 'DJ TTS: OFF';
+    btnTts.classList.toggle('active', enabled);
   });
 
   // Kontrol Volume & Mute
@@ -77,6 +88,15 @@
   // Vote Skip / Force Skip
   btnSkip?.addEventListener('click', () => {
     socket.emit('vote_skip');
+  });
+
+  // Floating Emoji Reactions
+  document.querySelectorAll('.btn-react').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (window.RedwaveFX && !window.RedwaveFX.canSendReaction()) return;
+      const emoji = btn.dataset.emoji;
+      if (emoji) socket.emit('send_reaction', emoji);
+    });
   });
 
   // Pencarian Lagu
@@ -218,6 +238,16 @@
 
     renderQueue(state.queue || []);
     renderShoutouts(state.shoutouts || []);
+  });
+
+  socket.on('new_shoutout', (entry) => {
+    window.RedwaveFX?.speakShoutout(entry);
+  });
+
+  socket.on('emoji_reaction', (payload) => {
+    if (payload?.emoji) {
+      window.RedwaveFX?.spawnFloatingEmoji(payload.emoji);
+    }
   });
 
   socket.on('time_sync', (payload) => {
