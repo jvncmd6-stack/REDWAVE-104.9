@@ -1,4 +1,4 @@
-// Modul Suara DJ Text-to-Speech (Auto-Ducking Volume) & Floating Reactions REDWAVE 104.9
+// Modul Sapaan Suara Mas Brian (Welcome Greeting & /salam) + Floating Reactions
 window.RedwaveFX = (() => {
   let ttsEnabled = true;
   let hasTunedIn = false;
@@ -15,8 +15,7 @@ window.RedwaveFX = (() => {
   function setDjSpeakingState(isSpeaking) {
     const baseVol = getCurrentBaseVolume();
     if (isSpeaking) {
-      // Kecilkan musik latar (ducking) saat Mas Brian bacain pesan
-      window.RedwavePlayer?.setVolume(Math.min(18, baseVol));
+      window.RedwavePlayer?.setVolume(Math.min(20, baseVol));
       djBadge?.classList.remove('hidden');
     } else {
       window.RedwavePlayer?.setVolume(baseVol);
@@ -24,19 +23,15 @@ window.RedwaveFX = (() => {
     }
   }
 
-  function speakShoutout(entry) {
-    if (!ttsEnabled || !hasTunedIn || !entry || !('speechSynthesis' in window)) return;
+  function speakLine(scriptText) {
+    if (!ttsEnabled || !hasTunedIn || !scriptText || !('speechSynthesis' in window)) return;
 
     try {
       window.speechSynthesis.cancel();
 
-      const cleanSender = String(entry.sender || 'Warga').replace(/^@/, '');
-      const cleanText = String(entry.text || '').replace(/https?:\/\/\S+/g, 'tautan');
-      const script = `Ada salam dari ${cleanSender}. ${cleanText}`;
-
-      const utterance = new SpeechSynthesisUtterance(script);
+      const utterance = new SpeechSynthesisUtterance(scriptText);
       utterance.lang = 'id-ID';
-      utterance.rate = 1.03;
+      utterance.rate = 1.04;
       utterance.pitch = 0.94;
       utterance.volume = 1.0;
 
@@ -52,6 +47,18 @@ window.RedwaveFX = (() => {
     } catch {
       setDjSpeakingState(false);
     }
+  }
+
+  function greetListenerJoin(userName) {
+    const cleanName = String(userName || 'bro').replace(/^@/, '');
+    speakLine(`Yo ${cleanName}, selamat datang di REDWAVE 104.9!`);
+  }
+
+  function speakOfficialSalam(entry) {
+    if (!entry) return;
+    const cleanSender = String(entry.sender || 'Warga').replace(/^@/, '');
+    const cleanText = String(entry.text || '').replace(/https?:\/\/\S+/g, 'tautan');
+    speakLine(`Ada titipan salam dari ${cleanSender}. ${cleanText}`);
   }
 
   function spawnFloatingEmoji(emoji) {
@@ -91,10 +98,8 @@ window.RedwaveFX = (() => {
       }
       return ttsEnabled;
     },
-    isTTSEnabled() {
-      return ttsEnabled;
-    },
-    speakShoutout,
+    greetListenerJoin,
+    speakOfficialSalam,
     spawnFloatingEmoji,
     canSendReaction() {
       const now = Date.now();
