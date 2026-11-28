@@ -12,7 +12,7 @@
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
-  <!-- Dynamic Blurred Album Art Backdrop (Apple Music Vibe) -->
+  <!-- Dynamic Blurred Album Art Backdrop -->
   <div class="ambient-backdrop" aria-hidden="true">
     <div id="ambient-art" class="ambient-art"></div>
     <div class="ambient-vignette"></div>
@@ -62,6 +62,10 @@
           <span class="chip-text">Listening</span>
         </div>
 
+        <button id="btn-lyrics" class="chip-btn active" title="Tampilkan / Sembunyikan Lirik">
+          <span id="lyrics-btn-label">LYRICS: ON</span>
+        </button>
+
         <button id="btn-tts" class="chip-btn active" title="Suara DJ Mas Brian">
           <span id="tts-label">DJ TTS: ON</span>
         </button>
@@ -84,7 +88,7 @@
 
     <!-- Main Two-Column Spotify/Apple Music Workspace -->
     <main class="workspace-grid">
-      <!-- Left: Now Playing Artwork Stage + Live Shoutout -->
+      <!-- Left: Now Playing Artwork Stage + Apple Music Lyrics + Live Shoutout -->
       <section class="glass-card now-playing-card">
         <div class="card-top-row">
           <span class="section-kicker">NOW PLAYING</span>
@@ -153,7 +157,18 @@
           </div>
         </div>
 
-        <!-- Live Shoutout Feed (Lyrics / Radio Chat Style) -->
+        <!-- Apple Music Style Live Lyrics Panel -->
+        <div id="lyrics-panel" class="lyrics-panel">
+          <div class="card-top-row">
+            <span class="section-kicker">LYRICS</span>
+            <span id="lyrics-sync-badge" class="sync-badge">STANDBY</span>
+          </div>
+          <div id="lyrics-scroll" class="lyrics-scroll">
+            <div class="lyrics-placeholder">Menunggu lagu diputar...</div>
+          </div>
+        </div>
+
+        <!-- Live Shoutout Feed -->
         <div class="shoutout-section">
           <div class="card-top-row">
             <span class="section-kicker">LIVE SHOUTOUT & SALAM</span>
@@ -198,6 +213,7 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="https://www.youtube.com/iframe_api"></script>
   <script src="/js/player.js"></script>
+  <script src="/js/lyrics.js"></script>
   <script src="/js/djFx.js"></script>
   <script src="/js/app.js"></script>
 </body>
