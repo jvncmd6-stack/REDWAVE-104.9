@@ -49,6 +49,11 @@
   let lastAmbientUrl = '';
   let activeAlias = '';
 
+  // Laporkan video terblokir ke server agar otomatis skip ke lagu berikutnya
+  window.RedwavePlayer?.onUnplayable((videoId) => {
+    socket.emit('report_unplayable', videoId);
+  });
+
   function getSavedAlias() {
     try {
       return (localStorage.getItem(STORAGE_KEY) || '').trim();
@@ -80,7 +85,6 @@
     if (savedUserNameEl) savedUserNameEl.textContent = name;
   }
 
-  // Cek Telegram WebApp & Riwayat Nama di LocalStorage
   let tgDisplayName = '';
   if (tg) {
     tg.ready();
@@ -117,7 +121,6 @@
     }
   });
 
-  // Masuk frekuensi, buka kunci audio HP, & minta sapaan balik Mas Brian
   btnTuneIn?.addEventListener('click', () => {
     if (!newUserBox?.classList.contains('hidden')) {
       const typed = aliasInput?.value.trim() || '';
@@ -139,7 +142,6 @@
     tuneOverlay?.classList.add('hidden');
   });
 
-  // Navigasi Tab Mobile iOS
   mobileNavTabs.forEach((tab) => {
     tab.addEventListener('click', () => {
       const target = tab.dataset.target;
@@ -166,7 +168,6 @@
     }
   }
 
-  // Toggle Suara DJ Mas Brian
   btnTts?.addEventListener('click', () => {
     if (!window.RedwaveFX) return;
     const enabled = window.RedwaveFX.toggleTTS();
@@ -174,7 +175,6 @@
     btnTts.classList.toggle('active', enabled);
   });
 
-  // Kontrol Volume & Mute
   volumeSlider?.addEventListener('input', (e) => {
     const muted = window.RedwavePlayer.setVolume(e.target.value);
     if (muteLabel) muteLabel.textContent = muted ? '🔇' : '🔊';
@@ -185,12 +185,10 @@
     if (muteLabel) muteLabel.textContent = muted ? '🔇' : '🔊';
   });
 
-  // Vote Skip / Owner Force Skip
   btnSkip?.addEventListener('click', () => {
     socket.emit('vote_skip');
   });
 
-  // Floating Emoji Reactions
   document.querySelectorAll('.btn-react').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (window.RedwaveFX && !window.RedwaveFX.canSendReaction()) return;
@@ -199,7 +197,6 @@
     });
   });
 
-  // Pencarian Lagu
   searchForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const query = searchInput?.value.trim();
@@ -256,7 +253,6 @@
     });
   }
 
-  // Kirim Live Chat Biasa
   shoutoutForm?.addEventListener('submit', (e) => {
     e.preventDefault();
     const text = shoutoutInput?.value.trim();
@@ -326,7 +322,6 @@
     }
   }
 
-  // Socket.io Real-Time Listeners
   socket.on('connect', () => {
     if (activeAlias) {
       socket.emit('register_user', { name: activeAlias, tgId: tgUserId });
@@ -351,14 +346,12 @@
     renderShoutouts(state.shoutouts || []);
   });
 
-  // Sapaan suara sekali saat kamu masuk deck
   socket.on('brian_greeting', (payload) => {
     if (payload?.name) {
       window.RedwaveFX?.greetListenerJoin(payload.name);
     }
   });
 
-  // TTS khusus untuk /salam resmi dari Telegram
   socket.on('new_shoutout', (entry) => {
     window.RedwaveFX?.speakOfficialSalam(entry);
   });
