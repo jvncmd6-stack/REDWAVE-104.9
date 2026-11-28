@@ -1,4 +1,4 @@
-// Mesin YouTube IFrame Player khusus Telegram Mobile WebView (Auto-Unlock + Gesture Fallback)
+// Mesin YouTube IFrame Player (Muted Pre-Play -> Unmute on Tune-In + Direct Iframe Fallback)
 window.RedwavePlayer = (() => {
   let ytPlayer = null;
   let playerInitialized = false;
@@ -12,8 +12,8 @@ window.RedwavePlayer = (() => {
   let watchdogInterval = null;
   let onUnplayableCallback = null;
   let lastReportedVideoId = '';
-  let unlockBanner = null;
 
+  const ytWrapper = document.getElementById('yt-hidden-wrapper');
   const vinylDisc = document.getElementById('vinyl-disc');
   const eqBars = document.getElementById('eq-bars');
   const progressFill = document.getElementById('progress-fill');
@@ -72,71 +72,6 @@ window.RedwavePlayer = (() => {
     }
   }
 
-  function hideUnlockBanner() {
-    if (unlockBanner) {
-      unlockBanner.style.display = 'none';
-    }
-  }
-
-  function forcePlayFromGesture() {
-    unlockAudioContext();
-    if (!isReady || !ytPlayer || !currentTrack) return;
-    ytPlayer.unMute();
-    ytPlayer.setVolume(savedVolume);
-    const state = ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1;
-    if (state !== YT.PlayerState.PLAYING) {
-      const targetSec = getExpectedElapsedSec();
-      ytPlayer.loadVideoById({
-        videoId: currentTrack.videoId,
-        startSeconds: targetSec
-      });
-      ytPlayer.unMute();
-      ytPlayer.setVolume(savedVolume);
-      ytPlayer.playVideo();
-    }
-    hideUnlockBanner();
-  }
-
-  // Tombol darurat khusus WebView ponsel jika OS menahan autoplay pada sentuhan pertama
-  function showUnlockBanner() {
-    if (!unlockBanner) {
-      unlockBanner = document.createElement('button');
-      unlockBanner.type = 'button';
-      unlockBanner.textContent = '🔊 Tap di sini untuk membunyikan audio';
-      Object.assign(unlockBanner.style, {
-        position: 'fixed',
-        top: '74px',
-        left: '50%',
-        transform: 'translateX(-50%)',
-        zIndex: '950',
-        background: 'linear-gradient(135deg, #ff4d70, #e11d48)',
-        color: '#fff',
-        border: '1px solid rgba(255,255,255,0.35)',
-        borderRadius: '999px',
-        padding: '10px 18px',
-        fontFamily: 'Plus Jakarta Sans, sans-serif',
-        fontSize: '12.5px',
-        fontWeight: '700',
-        boxShadow: '0 10px 28px rgba(255, 55, 95, 0.5)',
-        cursor: 'pointer'
-      });
-      unlockBanner.addEventListener('click', forcePlayFromGesture);
-      document.body.appendChild(unlockBanner);
-    }
-    unlockBanner.style.display = 'block';
-  }
-
-  // Setiap sentuhan layar di ponsel setelah Tune-In ikut memicu play jika belum berbunyi
-  ['touchstart', 'click'].forEach((evt) => {
-    document.addEventListener(evt, () => {
-      if (!hasTunedIn || !isReady || !ytPlayer || !currentTrack) return;
-      const state = ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1;
-      if (state !== YT.PlayerState.PLAYING && state !== YT.PlayerState.BUFFERING) {
-        forcePlayFromGesture();
-      }
-    }, { passive: true });
-  });
-
   function startLoops() {
     if (progressInterval) clearInterval(progressInterval);
     progressInterval = setInterval(() => {
@@ -154,15 +89,15 @@ window.RedwavePlayer = (() => {
     watchdogInterval = setInterval(() => {
       if (!isReady || !ytPlayer || !hasTunedIn || !currentTrack) return;
       const state = ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1;
+
       if (state === YT.PlayerState.PLAYING) {
         ensureAudioAudible();
-        hideUnlockBanner();
+        ytWrapper?.classList.remove('needs-gesture');
       } else if (state !== YT.PlayerState.BUFFERING) {
-        ensureAudioAudible();
-        ytPlayer.playVideo();
-        showUnlockBanner();
+        ytWrapper?.classList.add('needs-gesture');
+        if (syncStatusEl) syncStatusEl.textContent = 'TAP COVER';
       }
-    }, 2600);
+    }, 2200);
   }
 
   function syncAudioToTrack(forceReload = false) {
@@ -173,19 +108,16 @@ window.RedwavePlayer = (() => {
     const loadedId = loadedData ? loadedData.video_id : null;
 
     if (forceReload || loadedId !== currentTrack.videoId) {
+      // Muat dalam mode muted lebih dulu agar lolos autoplay mobile WebView
+      ytPlayer.mute();
+      ytPlayer.loadVideoById({
+        videoId: currentTrack.videoId,
+        startSeconds: targetSec
+      });
+      ytPlayer.playVideo();
+
       if (hasTunedIn) {
-        ytPlayer.loadVideoById({
-          videoId: currentTrack.videoId,
-          startSeconds: targetSec
-        });
-        ensureAudioAudible();
-        ytPlayer.playVideo();
-      } else {
-        // Cue video lebih dulu saat overlay masih terbuka agar siap instan saat user tap
-        ytPlayer.cueVideoById({
-          videoId: currentTrack.videoId,
-          startSeconds: targetSec
-        });
+        setTimeout(() => ensureAudioAudible(), 350);
       }
       return;
     }
@@ -201,9 +133,9 @@ window.RedwavePlayer = (() => {
 
     if (hasTunedIn) {
       ensureAudioAudible();
-      if (ytPlayer.getPlayerState && ytPlayer.getPlayerState() !== YT.PlayerState.PLAYING) {
-        ytPlayer.playVideo();
-      }
+    }
+    if (ytPlayer.getPlayerState && ytPlayer.getPlayerState() !== YT.PlayerState.PLAYING) {
+      ytPlayer.playVideo();
     }
   }
 
@@ -212,8 +144,8 @@ window.RedwavePlayer = (() => {
     playerInitialized = true;
 
     ytPlayer = new YT.Player('yt-player', {
-      height: '120',
-      width: '200',
+      height: '180',
+      width: '180',
       playerVars: {
         autoplay: 1,
         controls: 0,
@@ -221,6 +153,7 @@ window.RedwavePlayer = (() => {
         enablejsapi: 1,
         fs: 0,
         modestbranding: 1,
+        mute: 1,
         origin: window.location.origin,
         playsinline: 1,
         rel: 0
@@ -243,9 +176,9 @@ window.RedwavePlayer = (() => {
         },
         onStateChange: (event) => {
           if (event.data === YT.PlayerState.PLAYING) {
+            ytWrapper?.classList.remove('needs-gesture');
             if (hasTunedIn) {
               ensureAudioAudible();
-              hideUnlockBanner();
             }
             setVisualActive(true);
             if (syncStatusEl) syncStatusEl.textContent = 'SYNCED';
@@ -291,12 +224,13 @@ window.RedwavePlayer = (() => {
       createYTPlayer();
       startLoops();
       if (isReady && ytPlayer) {
-        ytPlayer.unMute();
-        ytPlayer.setVolume(savedVolume);
-        if (currentTrack) {
+        const state = ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1;
+        if (state === YT.PlayerState.PLAYING) {
+          // Video sudah jalan dalam mode muted, tinggal buka suaranya
+          ensureAudioAudible();
+        } else if (currentTrack) {
           syncAudioToTrack(true);
         }
-        ytPlayer.playVideo();
       }
     },
     updateTrack(track, serverTime) {
