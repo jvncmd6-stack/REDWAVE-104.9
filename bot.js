@@ -17,10 +17,14 @@ function formatDuration(sec) {
 
 function initTelegramBot({ radioState, broadcastState, getPublicState, playNextTrack, pushShoutout }) {
   const token = (process.env.BOT_TOKEN || '').trim();
-  const groupId = (process.env.GROUP_ID || '').trim();
   const webAppUrl = (process.env.WEBAPP_URL || '').trim();
   const miniAppLink = (process.env.MINIAPP_LINK || webAppUrl).trim();
   const notifyAutoDj = process.env.NOTIFY_AUTODJ === 'true';
+
+  const groupIds = (process.env.GROUP_ID || '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
 
   const ownerIds = (process.env.OWNER_IDS || '')
     .split(',')
@@ -33,7 +37,7 @@ function initTelegramBot({ radioState, broadcastState, getPublicState, playNextT
   }
 
   const bot = new TelegramBot(token, { polling: true });
-  console.log('[MAS BRIAN BOT] Aktif jagain frekuensi REDWAVE 104.9.');
+  console.log(`[MAS BRIAN BOT] Aktif jagain frekuensi REDWAVE 104.9 (${groupIds.length} grup terdaftar).`);
 
   function isOwner(userId) {
     return userId && ownerIds.includes(String(userId));
@@ -321,9 +325,9 @@ function initTelegramBot({ radioState, broadcastState, getPublicState, playNextT
     console.error('[MAS BRIAN Polling]:', err.message);
   });
 
-  // Notif otomatis ke grup tiap lagu baru mulai diputar
+  // Notif otomatis ke semua grup terdaftar tiap lagu baru mulai diputar
   function notifyNowPlaying(track, queueLength) {
-    if (!groupId || !track) return;
+    if (!groupIds.length || !track) return;
     if (!notifyAutoDj && track.requestedBy === 'AUTO-DJ') return;
 
     const text =
@@ -334,10 +338,14 @@ function initTelegramBot({ radioState, broadcastState, getPublicState, playNextT
       `📋 Sisa antrean: ${queueLength} lagu\n\n` +
       `Merapat ke deck atau titip salam pakai <code>/salam pesan</code>!`;
 
-    bot.sendMessage(groupId, text, {
-      parse_mode: 'HTML',
-      reply_markup: buildDeckKeyboard('supergroup', true)
-    }).catch((err) => console.error('[MAS BRIAN Group Notif Error]:', err.message));
+    const markup = buildDeckKeyboard('supergroup', true);
+
+    for (const chatId of groupIds) {
+      bot.sendMessage(chatId, text, {
+        parse_mode: 'HTML',
+        reply_markup: markup
+      }).catch((err) => console.error(`[MAS BRIAN Group Notif Error (${chatId})]:`, err.message));
+    }
   }
 
   return { notifyNowPlaying };
