@@ -1,4 +1,4 @@
-// Mesin sinkronisasi YouTube IFrame Player (Mobile WebView & Safari Audio Unlock)
+// Mesin sinkronisasi YouTube IFrame Player + Auto-Report Video Terblokir
 window.RedwavePlayer = (() => {
   let ytPlayer = null;
   let isReady = false;
@@ -9,6 +9,8 @@ window.RedwavePlayer = (() => {
   let serverOffsetMs = 0;
   let progressInterval = null;
   let watchdogInterval = null;
+  let onUnplayableCallback = null;
+  let lastReportedVideoId = '';
 
   const vinylDisc = document.getElementById('vinyl-disc');
   const eqBars = document.getElementById('eq-bars');
@@ -69,7 +71,7 @@ window.RedwavePlayer = (() => {
       if (progressFill) progressFill.style.width = `${pct}%`;
       if (timeCurrentEl) timeCurrentEl.textContent = formatTime(Math.min(elapsed, total));
       if (timeTotalEl) timeTotalEl.textContent = formatTime(total);
-    }, 500);
+    }, 400);
 
     if (watchdogInterval) clearInterval(watchdogInterval);
     watchdogInterval = setInterval(() => {
@@ -160,7 +162,12 @@ window.RedwavePlayer = (() => {
         onError: (e) => {
           const code = e?.data;
           if (syncStatusEl) {
-            syncStatusEl.textContent = code === 101 || code === 150 ? 'EMBED BLOCKED' : 'STREAM ERR';
+            syncStatusEl.textContent = code === 101 || code === 150 ? 'SKIPPING...' : 'STREAM ERR';
+          }
+          // Lapor ke server agar otomatis ganti lagu jika video diblokir embed (101/150/100)
+          if (currentTrack && currentTrack.videoId && currentTrack.videoId !== lastReportedVideoId) {
+            lastReportedVideoId = currentTrack.videoId;
+            onUnplayableCallback?.(currentTrack.videoId);
           }
         }
       }
@@ -168,10 +175,12 @@ window.RedwavePlayer = (() => {
   };
 
   return {
+    onUnplayable(cb) {
+      onUnplayableCallback = cb;
+    },
     tuneIn() {
       hasTunedIn = true;
       startLoops();
-      // Eksekusi langsung di dalam tap/klik user agar iOS Safari & Android WebView membuka kunci audio
       if (isReady && ytPlayer) {
         ytPlayer.unMute();
         ytPlayer.setVolume(savedVolume);
