@@ -1,9 +1,10 @@
-// Kontrol UI, Socket.io, Pencarian Lagu, Antrean, Shoutout & Reactions REDWAVE 104.9
+// Kontrol UI Spotify × Apple Music, Dynamic Ambient Cover, Socket.io & Mas Brian FX
 (() => {
   const socket = io();
   const tg = window.Telegram?.WebApp;
 
   // DOM Elements
+  const ambientArt = document.getElementById('ambient-art');
   const tuneOverlay = document.getElementById('tune-overlay');
   const aliasInput = document.getElementById('alias-input');
   const btnTuneIn = document.getElementById('btn-tune-in');
@@ -34,8 +35,8 @@
   const queueCountEl = document.getElementById('queue-count');
 
   let tgUserId = null;
+  let lastAmbientUrl = '';
 
-  // Inisialisasi Telegram Mini App jika dibuka dari dalam Telegram
   if (tg) {
     tg.ready();
     tg.expand();
@@ -51,13 +52,22 @@
 
   function escapeHtml(str) {
     return String(str || '')
-      .replace(/&/g, '&')
-      .replace(/</g, '<')
-      .replace(/>/g, '>')
-      .replace(/"/g, '"');
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
-  // Masuk ke frekuensi (membuka izin audio & TTS browser)
+  function updateAmbientArt(thumbUrl) {
+    if (!thumbUrl || thumbUrl === lastAmbientUrl) return;
+    lastAmbientUrl = thumbUrl;
+    if (trackThumb) trackThumb.src = thumbUrl;
+    if (ambientArt) {
+      ambientArt.style.backgroundImage = `url('${thumbUrl}')`;
+    }
+  }
+
+  // Buka frekuensi & izinkan Web Audio / SpeechSynthesis
   btnTuneIn?.addEventListener('click', () => {
     const name = aliasInput?.value.trim() || '';
     socket.emit('register_user', { name, tgId: tgUserId });
@@ -66,7 +76,7 @@
     tuneOverlay?.classList.add('hidden');
   });
 
-  // Toggle Suara DJ TTS
+  // Toggle Suara DJ TTS Mas Brian
   btnTts?.addEventListener('click', () => {
     if (!window.RedwaveFX) return;
     const enabled = window.RedwaveFX.toggleTTS();
@@ -85,7 +95,7 @@
     if (muteLabel) muteLabel.textContent = muted ? 'VOL: MUTE' : 'VOL: ON';
   });
 
-  // Vote Skip / Force Skip
+  // Vote Skip / Owner Force Skip
   btnSkip?.addEventListener('click', () => {
     socket.emit('vote_skip');
   });
@@ -99,7 +109,7 @@
     });
   });
 
-  // Pencarian Lagu
+  // Pencarian Lagu Spotify-Style
   searchForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const query = searchInput?.value.trim();
@@ -113,17 +123,17 @@
       const data = await res.json();
       renderSearchResults(data.results || []);
     } catch {
-      searchResults.innerHTML = '<div class="search-item"><span class="search-sub">Gagal memuat hasil pencarian.</span></div>';
+      searchResults.innerHTML = '<div class="track-row"><span class="row-meta">Gagal memuat hasil pencarian.</span></div>';
       searchResults.classList.remove('hidden');
     } finally {
-      btnSearch.textContent = 'CARI';
+      btnSearch.textContent = 'Cari';
       btnSearch.disabled = false;
     }
   });
 
   function renderSearchResults(results) {
     if (!results.length) {
-      searchResults.innerHTML = '<div class="search-item"><span class="search-sub">Lagu tidak ditemukan.</span></div>';
+      searchResults.innerHTML = '<div class="track-row"><span class="row-meta">Lagu tidak ditemukan.</span></div>';
       searchResults.classList.remove('hidden');
       return;
     }
@@ -131,19 +141,20 @@
     searchResults.innerHTML = results
       .map(
         (item, idx) => `
-        <div class="search-item">
-          <div class="search-info">
-            <div class="search-title">${escapeHtml(item.title)}</div>
-            <div class="search-sub">${escapeHtml(item.author)} • ${escapeHtml(item.timestamp)}</div>
+        <div class="track-row">
+          <img src="${escapeHtml(item.thumbnail)}" alt="" class="row-thumb" loading="lazy" />
+          <div class="row-info">
+            <div class="row-title">${escapeHtml(item.title)}</div>
+            <div class="row-meta">${escapeHtml(item.author)} • ${escapeHtml(item.timestamp)}</div>
           </div>
-          <button type="button" class="btn-add" data-idx="${idx}">+ QUEUE</button>
+          <button type="button" class="btn-queue-add" data-idx="${idx}">+ Antre</button>
         </div>`
       )
       .join('');
 
     searchResults.classList.remove('hidden');
 
-    searchResults.querySelectorAll('.btn-add').forEach((btn) => {
+    searchResults.querySelectorAll('.btn-queue-add').forEach((btn) => {
       btn.addEventListener('click', () => {
         const track = results[Number(btn.dataset.idx)];
         if (track) {
@@ -165,12 +176,12 @@
   });
 
   function renderQueue(queue) {
-    if (queueCountEl) queueCountEl.textContent = `${queue.length} TRACKS`;
+    if (queueCountEl) queueCountEl.textContent = `${queue.length} lagu`;
 
     if (!queue.length) {
       queueList.innerHTML = `
-        <div class="empty-state">
-          Antrean kosong. Auto-DJ memutar playlist cadangan. Cari lagu di atas untuk masuk antrean!
+        <div class="empty-queue">
+          Belum ada antrean lagu. Auto-DJ sedang memutar playlist pilihan. Cari lagu di atas untuk masuk antrean!
         </div>`;
       return;
     }
@@ -178,12 +189,14 @@
     queueList.innerHTML = queue
       .map((item, idx) => {
         const hasVoted = Array.isArray(item.upvotes) && item.upvotes.includes(socket.id);
+        const thumb = item.thumbnail || `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`;
         return `
-          <div class="queue-item">
-            <div class="queue-rank">#${idx + 1}</div>
-            <div class="queue-info">
-              <div class="queue-title">${escapeHtml(item.title)}</div>
-              <div class="queue-req">REQ BY: ${escapeHtml(item.requestedBy)}</div>
+          <div class="queue-row">
+            <div class="queue-index">${idx + 1}</div>
+            <img src="${escapeHtml(thumb)}" alt="" class="row-thumb" loading="lazy" />
+            <div class="row-info">
+              <div class="row-title">${escapeHtml(item.title)}</div>
+              <div class="row-meta">Req: ${escapeHtml(item.requestedBy)}</div>
             </div>
             <button type="button" class="btn-upvote ${hasVoted ? 'active' : ''}" data-id="${escapeHtml(item.id)}">
               ▲ ${item.upvotes?.length || 0}
@@ -205,8 +218,11 @@
     shoutoutList.innerHTML = shoutouts
       .map(
         (s) => `
-        <div class="shout-item">
-          <div class="shout-meta"><strong>${escapeHtml(s.sender)}</strong> • ${escapeHtml(s.time)}</div>
+        <div class="shout-bubble">
+          <div class="shout-top">
+            <strong>${escapeHtml(s.sender)}</strong>
+            <span>${escapeHtml(s.time)}</span>
+          </div>
           <div>${escapeHtml(s.text)}</div>
         </div>`
       )
@@ -216,11 +232,11 @@
 
     const latest = shoutouts[shoutouts.length - 1];
     if (tickerContent && latest) {
-      tickerContent.textContent = `[${latest.sender}]: ${latest.text}   ///   REDWAVE 104.9 UNDERGROUND BROADCAST`;
+      tickerContent.textContent = `🎙 ${latest.sender}: "${latest.text}"   •   REDWAVE 104.9 LIVE FREQUENCY`;
     }
   }
 
-  // Listener Socket.io dari Server
+  // Socket.io Real-Time Listeners
   socket.on('state_update', (state) => {
     if (!state) return;
 
@@ -230,9 +246,7 @@
     if (state.currentTrack) {
       if (trackTitle) trackTitle.textContent = state.currentTrack.title;
       if (trackRequester) trackRequester.textContent = `REQ BY: ${state.currentTrack.requestedBy}`;
-      if (trackThumb && state.currentTrack.thumbnail) {
-        trackThumb.src = state.currentTrack.thumbnail;
-      }
+      updateAmbientArt(state.currentTrack.thumbnail);
       window.RedwavePlayer.updateTrack(state.currentTrack, state.serverTime);
     }
 
