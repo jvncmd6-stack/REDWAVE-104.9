@@ -1,4 +1,4 @@
-// Kontrol UI iOS Liquid Glass, Sapaan Selamat Kembali, Mobile Tabs, Socket.io & Mas Brian FX
+// Kontrol UI iOS Liquid Glass, Sapaan Balik Mas Brian, Live Chat & Mobile Tabs
 (() => {
   const socket = io();
   const tg = window.Telegram?.WebApp;
@@ -109,7 +109,6 @@
     aliasInput?.focus();
   });
 
-  // Ubah nama langsung dari pill header tanpa reload
   btnEditAlias?.addEventListener('click', () => {
     const nextName = window.prompt('Ganti nama / callsign panggilan kamu:', activeAlias || '');
     if (nextName && nextName.trim()) {
@@ -118,7 +117,7 @@
     }
   });
 
-  // Masuk frekuensi & aktifkan audio
+  // Masuk frekuensi, buka kunci audio HP, & minta sapaan balik Mas Brian
   btnTuneIn?.addEventListener('click', () => {
     if (!newUserBox?.classList.contains('hidden')) {
       const typed = aliasInput?.value.trim() || '';
@@ -134,8 +133,9 @@
     }
 
     socket.emit('register_user', { name: activeAlias, tgId: tgUserId });
-    window.RedwavePlayer.tuneIn();
     window.RedwaveFX?.enableAudioFX();
+    window.RedwavePlayer.tuneIn();
+    socket.emit('join_broadcast', { name: activeAlias });
     tuneOverlay?.classList.add('hidden');
   });
 
@@ -166,7 +166,7 @@
     }
   }
 
-  // Toggle Suara DJ TTS Mas Brian
+  // Toggle Suara DJ Mas Brian
   btnTts?.addEventListener('click', () => {
     if (!window.RedwaveFX) return;
     const enabled = window.RedwaveFX.toggleTTS();
@@ -256,7 +256,7 @@
     });
   }
 
-  // Kirim Live Shoutout
+  // Kirim Live Chat Biasa
   shoutoutForm?.addEventListener('submit', (e) => {
     e.preventDefault();
     const text = shoutoutInput?.value.trim();
@@ -308,7 +308,7 @@
     shoutoutList.innerHTML = shoutouts
       .map(
         (s) => `
-        <div class="shout-bubble">
+        <div class="shout-bubble ${s.isDj ? 'dj-msg' : ''}">
           <div class="shout-top">
             <strong>${escapeHtml(s.sender)}</strong>
             <span>${escapeHtml(s.time)}</span>
@@ -322,7 +322,7 @@
 
     const latest = shoutouts[shoutouts.length - 1];
     if (tickerContent && latest) {
-      tickerContent.textContent = `🎙 ${latest.sender}: "${latest.text}"   •   REDWAVE 104.9 LIVE FREQUENCY`;
+      tickerContent.textContent = `${latest.isDj ? '🎙' : '💬'} ${latest.sender}: "${latest.text}"   •   REDWAVE 104.9 LIVE`;
     }
   }
 
@@ -351,8 +351,16 @@
     renderShoutouts(state.shoutouts || []);
   });
 
+  // Sapaan suara sekali saat kamu masuk deck
+  socket.on('brian_greeting', (payload) => {
+    if (payload?.name) {
+      window.RedwaveFX?.greetListenerJoin(payload.name);
+    }
+  });
+
+  // TTS khusus untuk /salam resmi dari Telegram
   socket.on('new_shoutout', (entry) => {
-    window.RedwaveFX?.speakShoutout(entry);
+    window.RedwaveFX?.speakOfficialSalam(entry);
   });
 
   socket.on('emoji_reaction', (payload) => {
