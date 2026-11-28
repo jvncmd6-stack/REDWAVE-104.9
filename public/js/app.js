@@ -1,17 +1,23 @@
-// Kontrol UI Spotify × Apple Music, Dynamic Ambient Cover, Live Lyrics, Socket.io & Mas Brian FX
+// Kontrol UI iOS Liquid Glass, Sapaan Selamat Kembali, Mobile Tabs, Socket.io & Mas Brian FX
 (() => {
   const socket = io();
   const tg = window.Telegram?.WebApp;
+  const STORAGE_KEY = 'redwave_user_alias';
 
   // DOM Elements
   const ambientArt = document.getElementById('ambient-art');
   const tuneOverlay = document.getElementById('tune-overlay');
+  const newUserBox = document.getElementById('new-user-box');
+  const returningUserBox = document.getElementById('returning-user-box');
+  const savedUserNameEl = document.getElementById('saved-user-name');
+  const btnSwitchName = document.getElementById('btn-switch-name');
   const aliasInput = document.getElementById('alias-input');
   const btnTuneIn = document.getElementById('btn-tune-in');
 
+  const userGreetingBar = document.getElementById('user-greeting-bar');
+  const btnEditAlias = document.getElementById('btn-edit-alias');
+  const currentUserPill = document.getElementById('current-user-pill');
   const listenerCountEl = document.getElementById('listener-count');
-  const btnLyrics = document.getElementById('btn-lyrics');
-  const lyricsBtnLabel = document.getElementById('lyrics-btn-label');
   const btnTts = document.getElementById('btn-tts');
   const ttsLabel = document.getElementById('tts-label');
   const btnMute = document.getElementById('btn-mute');
@@ -36,28 +42,119 @@
   const queueList = document.getElementById('queue-list');
   const queueCountEl = document.getElementById('queue-count');
 
+  const mainWorkspace = document.getElementById('main-workspace');
+  const mobileNavTabs = document.querySelectorAll('.nav-tab');
+
   let tgUserId = null;
   let lastAmbientUrl = '';
+  let activeAlias = '';
 
+  function getSavedAlias() {
+    try {
+      return (localStorage.getItem(STORAGE_KEY) || '').trim();
+    } catch {
+      return '';
+    }
+  }
+
+  function saveAlias(name) {
+    const clean = String(name || '').trim().slice(0, 24);
+    if (!clean) return;
+    activeAlias = clean;
+    try {
+      localStorage.setItem(STORAGE_KEY, clean);
+    } catch {}
+    if (currentUserPill) currentUserPill.textContent = clean;
+    if (userGreetingBar) userGreetingBar.textContent = `HALO, ${clean.toUpperCase()} • OP: MAS BRIAN`;
+  }
+
+  function showNewUserMode(prefill = '') {
+    newUserBox?.classList.remove('hidden');
+    returningUserBox?.classList.add('hidden');
+    if (aliasInput && prefill) aliasInput.value = prefill;
+  }
+
+  function showReturningUserMode(name) {
+    newUserBox?.classList.add('hidden');
+    returningUserBox?.classList.remove('hidden');
+    if (savedUserNameEl) savedUserNameEl.textContent = name;
+  }
+
+  // Cek Telegram WebApp & Riwayat Nama di LocalStorage
+  let tgDisplayName = '';
   if (tg) {
     tg.ready();
     tg.expand();
     const user = tg.initDataUnsafe?.user;
     if (user) {
       tgUserId = String(user.id);
-      const displayName = user.username ? `@${user.username}` : user.first_name;
-      if (aliasInput && displayName) {
-        aliasInput.value = displayName;
-      }
+      tgDisplayName = user.username ? `@${user.username}` : (user.first_name || '');
     }
   }
 
+  const storedAlias = getSavedAlias();
+  if (storedAlias) {
+    activeAlias = storedAlias;
+    showReturningUserMode(storedAlias);
+  } else if (tgDisplayName) {
+    activeAlias = tgDisplayName;
+    saveAlias(tgDisplayName);
+    showReturningUserMode(tgDisplayName);
+  } else {
+    showNewUserMode('');
+  }
+
+  btnSwitchName?.addEventListener('click', () => {
+    showNewUserMode(activeAlias);
+    aliasInput?.focus();
+  });
+
+  // Ubah nama langsung dari pill header tanpa reload
+  btnEditAlias?.addEventListener('click', () => {
+    const nextName = window.prompt('Ganti nama / callsign panggilan kamu:', activeAlias || '');
+    if (nextName && nextName.trim()) {
+      saveAlias(nextName.trim());
+      socket.emit('register_user', { name: activeAlias, tgId: tgUserId });
+    }
+  });
+
+  // Masuk frekuensi & aktifkan audio
+  btnTuneIn?.addEventListener('click', () => {
+    if (!newUserBox?.classList.contains('hidden')) {
+      const typed = aliasInput?.value.trim() || '';
+      if (typed) {
+        saveAlias(typed);
+      } else if (!activeAlias) {
+        saveAlias('Warga');
+      }
+    }
+
+    if (activeAlias) {
+      saveAlias(activeAlias);
+    }
+
+    socket.emit('register_user', { name: activeAlias, tgId: tgUserId });
+    window.RedwavePlayer.tuneIn();
+    window.RedwaveFX?.enableAudioFX();
+    tuneOverlay?.classList.add('hidden');
+  });
+
+  // Navigasi Tab Mobile iOS
+  mobileNavTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const target = tab.dataset.target;
+      if (!target || !mainWorkspace) return;
+      mainWorkspace.dataset.mobileTab = target;
+      mobileNavTabs.forEach((t) => t.classList.toggle('active', t === tab));
+    });
+  });
+
   function escapeHtml(str) {
     return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/&/g, '&')
+      .replace(/</g, '<')
+      .replace(/>/g, '>')
+      .replace(/"/g, '"');
   }
 
   function updateAmbientArt(thumbUrl) {
@@ -69,40 +166,23 @@
     }
   }
 
-  // Buka frekuensi & izinkan Web Audio / SpeechSynthesis
-  btnTuneIn?.addEventListener('click', () => {
-    const name = aliasInput?.value.trim() || '';
-    socket.emit('register_user', { name, tgId: tgUserId });
-    window.RedwavePlayer.tuneIn();
-    window.RedwaveFX?.enableAudioFX();
-    tuneOverlay?.classList.add('hidden');
-  });
-
-  // Toggle Panel Apple Music Lyrics
-  btnLyrics?.addEventListener('click', () => {
-    if (!window.RedwaveLyrics) return;
-    const shown = window.RedwaveLyrics.toggleVisibility();
-    if (lyricsBtnLabel) lyricsBtnLabel.textContent = shown ? 'LYRICS: ON' : 'LYRICS: OFF';
-    btnLyrics.classList.toggle('active', shown);
-  });
-
   // Toggle Suara DJ TTS Mas Brian
   btnTts?.addEventListener('click', () => {
     if (!window.RedwaveFX) return;
     const enabled = window.RedwaveFX.toggleTTS();
-    if (ttsLabel) ttsLabel.textContent = enabled ? 'DJ TTS: ON' : 'DJ TTS: OFF';
+    if (ttsLabel) ttsLabel.textContent = enabled ? 'DJ: ON' : 'DJ: OFF';
     btnTts.classList.toggle('active', enabled);
   });
 
   // Kontrol Volume & Mute
   volumeSlider?.addEventListener('input', (e) => {
     const muted = window.RedwavePlayer.setVolume(e.target.value);
-    if (muteLabel) muteLabel.textContent = muted ? 'VOL: MUTE' : 'VOL: ON';
+    if (muteLabel) muteLabel.textContent = muted ? '🔇' : '🔊';
   });
 
   btnMute?.addEventListener('click', () => {
     const muted = window.RedwavePlayer.toggleMute();
-    if (muteLabel) muteLabel.textContent = muted ? 'VOL: MUTE' : 'VOL: ON';
+    if (muteLabel) muteLabel.textContent = muted ? '🔇' : '🔊';
   });
 
   // Vote Skip / Owner Force Skip
@@ -119,7 +199,7 @@
     });
   });
 
-  // Pencarian Lagu Spotify-Style
+  // Pencarian Lagu
   searchForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const query = searchInput?.value.trim();
@@ -190,8 +270,8 @@
 
     if (!queue.length) {
       queueList.innerHTML = `
-        <div class="empty-queue">
-          Belum ada antrean lagu. Auto-DJ sedang memutar playlist pilihan. Cari lagu di atas untuk masuk antrean!
+        <div class="empty-box">
+          Antrean kosong. Auto-DJ sedang memutar playlist pilihan. Cari lagu di atas untuk request!
         </div>`;
       return;
     }
@@ -247,6 +327,12 @@
   }
 
   // Socket.io Real-Time Listeners
+  socket.on('connect', () => {
+    if (activeAlias) {
+      socket.emit('register_user', { name: activeAlias, tgId: tgUserId });
+    }
+  });
+
   socket.on('state_update', (state) => {
     if (!state) return;
 
