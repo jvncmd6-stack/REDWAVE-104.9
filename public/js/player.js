@@ -1,12 +1,14 @@
-// Mesin sinkronisasi YouTube IFrame Player untuk REDWAVE 104.9
+// Mesin sinkronisasi YouTube IFrame Player dengan Auto-Unmute & Watchdog
 window.RedwavePlayer = (() => {
   let ytPlayer = null;
   let isReady = false;
   let hasTunedIn = false;
   let isMuted = false;
+  let savedVolume = 85;
   let currentTrack = null;
   let serverOffsetMs = 0;
   let progressInterval = null;
+  let watchdogInterval = null;
 
   const vinylDisc = document.getElementById('vinyl-disc');
   const eqBars = document.getElementById('eq-bars');
@@ -48,7 +50,19 @@ window.RedwavePlayer = (() => {
     return getExpectedElapsedSec();
   }
 
-  function startProgressLoop() {
+  function ensureAudioAudible() {
+    if (!isReady || !ytPlayer || !hasTunedIn) return;
+    if (!isMuted) {
+      if (ytPlayer.isMuted && ytPlayer.isMuted()) {
+        ytPlayer.unMute();
+      }
+      if (ytPlayer.setVolume) {
+        ytPlayer.setVolume(savedVolume);
+      }
+    }
+  }
+
+  function startLoops() {
     if (progressInterval) clearInterval(progressInterval);
     progressInterval = setInterval(() => {
       if (!currentTrack) return;
@@ -60,6 +74,19 @@ window.RedwavePlayer = (() => {
       if (timeCurrentEl) timeCurrentEl.textContent = formatTime(Math.min(elapsed, total));
       if (timeTotalEl) timeTotalEl.textContent = formatTime(total);
     }, 500);
+
+    // Watchdog: paksa lanjut putar & unmute jika player nyangkut di UNSTARTED / PAUSED
+    if (watchdogInterval) clearInterval(watchdogInterval);
+    watchdogInterval = setInterval(() => {
+      if (!isReady || !ytPlayer || !hasTunedIn || !currentTrack) return;
+      const state = ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1;
+      if (state === YT.PlayerState.UNSTARTED || state === YT.PlayerState.PAUSED) {
+        ensureAudioAudible();
+        ytPlayer.playVideo();
+      } else if (state === YT.PlayerState.PLAYING) {
+        ensureAudioAudible();
+      }
+    }, 2500);
   }
 
   function syncAudioToTrack(forceReload = false) {
@@ -74,7 +101,7 @@ window.RedwavePlayer = (() => {
         videoId: currentTrack.videoId,
         startSeconds: targetSec
       });
-      if (!isMuted) ytPlayer.unMute();
+      ensureAudioAudible();
       ytPlayer.playVideo();
       setVisualActive(true);
       if (syncStatusEl) syncStatusEl.textContent = 'SYNCED';
@@ -90,6 +117,7 @@ window.RedwavePlayer = (() => {
       }, 1500);
     }
 
+    ensureAudioAudible();
     if (ytPlayer.getPlayerState && ytPlayer.getPlayerState() !== YT.PlayerState.PLAYING) {
       ytPlayer.playVideo();
     }
@@ -97,10 +125,10 @@ window.RedwavePlayer = (() => {
 
   window.onYouTubeIframeAPIReady = function () {
     ytPlayer = new YT.Player('yt-player', {
-      height: '10',
-      width: '10',
+      height: '135',
+      width: '240',
       playerVars: {
-        autoplay: 0,
+        autoplay: 1,
         controls: 0,
         disablekb: 1,
         fs: 0,
@@ -111,20 +139,28 @@ window.RedwavePlayer = (() => {
       events: {
         onReady: () => {
           isReady = true;
-          ytPlayer.setVolume(85);
+          ytPlayer.setVolume(savedVolume);
           if (hasTunedIn && currentTrack) {
             syncAudioToTrack(true);
           }
         },
         onStateChange: (event) => {
           if (event.data === YT.PlayerState.PLAYING) {
+            ensureAudioAudible();
             setVisualActive(true);
+            if (syncStatusEl) syncStatusEl.textContent = 'SYNCED';
+          } else if (event.data === YT.PlayerState.BUFFERING) {
+            if (syncStatusEl) syncStatusEl.textContent = 'BUFFERING';
           } else if (event.data === YT.PlayerState.PAUSED || event.data === YT.PlayerState.ENDED) {
             setVisualActive(false);
           }
         },
-        onError: () => {
-          if (syncStatusEl) syncStatusEl.textContent = 'STREAM ERR';
+        onError: (e) => {
+          // Error 101/150 = pemilik video YouTube melarang embed di luar YouTube
+          const code = e?.data;
+          if (syncStatusEl) {
+            syncStatusEl.textContent = code === 101 || code === 150 ? 'EMBED BLOCKED' : 'STREAM ERR';
+          }
         }
       }
     });
@@ -133,7 +169,7 @@ window.RedwavePlayer = (() => {
   return {
     tuneIn() {
       hasTunedIn = true;
-      startProgressLoop();
+      startLoops();
       if (isReady && currentTrack) {
         syncAudioToTrack(true);
       }
@@ -144,7 +180,7 @@ window.RedwavePlayer = (() => {
       }
       const isNewTrack = !currentTrack || (track && currentTrack.id !== track.id);
       currentTrack = track;
-      startProgressLoop();
+      startLoops();
       if (hasTunedIn && isReady && currentTrack) {
         syncAudioToTrack(isNewTrack);
       }
@@ -161,10 +197,10 @@ window.RedwavePlayer = (() => {
     },
     getCurrentPositionSec,
     setVolume(val) {
-      const vol = Math.max(0, Math.min(100, Number(val)));
+      savedVolume = Math.max(0, Math.min(100, Number(val)));
       if (isReady && ytPlayer) {
-        ytPlayer.setVolume(vol);
-        if (vol > 0 && isMuted) {
+        ytPlayer.setVolume(savedVolume);
+        if (savedVolume > 0 && isMuted) {
           ytPlayer.unMute();
           isMuted = false;
         }
@@ -175,6 +211,7 @@ window.RedwavePlayer = (() => {
       if (!isReady || !ytPlayer) return isMuted;
       if (isMuted) {
         ytPlayer.unMute();
+        ytPlayer.setVolume(savedVolume);
         isMuted = false;
       } else {
         ytPlayer.mute();
