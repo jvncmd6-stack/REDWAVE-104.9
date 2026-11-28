@@ -88,15 +88,15 @@ body {
   background: radial-gradient(circle at 50% 15%, rgba(7, 7, 10, 0.25) 0%, rgba(7, 7, 10, 0.88) 88%);
 }
 
-/* In-Viewport Invisible YouTube Engine (Mobile Safari & Telegram WebView Safe) */
+/* In-Viewport YouTube Engine (Wajib z-index >= 1 agar tidak di-suspend WebView HP) */
 #yt-hidden-wrapper {
   position: fixed;
-  right: 8px;
-  bottom: 8px;
+  right: 4px;
+  bottom: 4px;
   width: 200px;
-  height: 200px;
-  opacity: 0.01;
-  z-index: -1;
+  height: 120px;
+  opacity: 0.015;
+  z-index: 1;
   pointer-events: none;
   overflow: hidden;
 }
