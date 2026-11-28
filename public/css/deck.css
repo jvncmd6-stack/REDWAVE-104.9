@@ -534,7 +534,7 @@
   border-radius: var(--r-lg);
 }
 
-/* Shoutout Feed */
+/* Live Chat Feed */
 .shoutout-scroll {
   height: 195px;
   overflow-y: auto;
@@ -556,6 +556,11 @@
   line-height: 1.4;
 }
 
+.shout-bubble.dj-msg {
+  background: rgba(255, 55, 95, 0.14);
+  border-color: rgba(255, 55, 95, 0.35);
+}
+
 .shout-top {
   display: flex;
   justify-content: space-between;
@@ -569,7 +574,11 @@
   color: #ff7a96;
 }
 
-/* Mobile iOS Floating Liquid Tab Bar (Hidden on Desktop) */
+.shout-bubble.dj-msg .shout-top strong {
+  color: #ffffff;
+}
+
+/* Mobile iOS Floating Liquid Tab Bar */
 .mobile-liquid-nav {
   display: none;
 }
@@ -621,7 +630,6 @@
     justify-content: center;
   }
 
-  /* Floating iOS Liquid Bottom Tab Bar */
   .mobile-liquid-nav {
     position: fixed;
     bottom: 14px;
