@@ -5,6 +5,7 @@ const cors = require('cors');
 const path = require('path');
 const yts = require('yt-search');
 const { initTelegramBot } = require('./bot');
+const { fetchLyricsForTrack } = require('./lyricsService');
 
 const app = express();
 const server = http.createServer(app);
@@ -157,6 +158,16 @@ app.get('/api/search', async (req, res) => {
     console.error('[Search Error]:', err.message);
     res.status(500).json({ error: 'Gagal mencari lagu' });
   }
+});
+
+// Endpoint Lirik Otomatis (Synced LRC / Plain Lyrics)
+app.get('/api/lyrics', async (req, res) => {
+  const title = (req.query.title || '').trim();
+  const duration = Number(req.query.duration) || 0;
+  if (!title) return res.json({ found: false, synced: false, lines: [] });
+
+  const data = await fetchLyricsForTrack(title, duration);
+  res.json(data);
 });
 
 io.on('connection', (socket) => {
