@@ -160,7 +160,6 @@ app.get('/api/search', async (req, res) => {
   }
 });
 
-// Endpoint Lirik Otomatis (Synced LRC / Plain Lyrics)
 app.get('/api/lyrics', async (req, res) => {
   const title = (req.query.title || '').trim();
   const duration = Number(req.query.duration) || 0;
