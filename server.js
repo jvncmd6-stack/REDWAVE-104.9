@@ -126,7 +126,6 @@ function playNextTrack() {
   }, durationMs);
 }
 
-// Hubungkan bot Mas Brian setelah semua fungsi helper siap
 tgBot = initTelegramBot({
   radioState,
   broadcastState,
