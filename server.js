@@ -26,13 +26,17 @@ const OWNER_IDS = (process.env.OWNER_IDS || '')
   .map((id) => id.trim())
   .filter(Boolean);
 
-const AUTO_DJ_POOL = [
-  { videoId: '7J88_k2sV5k', title: 'Hindia - Cincin (Official Lyric Video)', duration: 266, requestedBy: 'AUTO-DJ' },
-  { videoId: 'P027oGJygy0', title: 'Nadin Amizah - Bertaut (Official Music Video)', duration: 316, requestedBy: 'AUTO-DJ' },
-  { videoId: '1-xGerv5FOk', title: 'Chase Atlantic - Swim (Official Music Video)', duration: 229, requestedBy: 'AUTO-DJ' },
-  { videoId: 'B5bK7tO3n7k', title: 'Sal Priadi - Gala Bunga Matahari', duration: 209, requestedBy: 'AUTO-DJ' }
+// Query lagu Auto-DJ (dicari versi audio/lirik agar bebas blokir embed YouTube)
+const AUTO_DJ_QUERIES = [
+  { query: 'Hindia Cincin Official Audio', fallbackId: '7J88_k2sV5k', title: 'Hindia - Cincin', duration: 266 },
+  { query: 'Nadin Amizah Bertaut Official Audio', fallbackId: 'P027oGJygy0', title: 'Nadin Amizah - Bertaut', duration: 316 },
+  { query: 'Chase Atlantic Swim Official Audio', fallbackId: '1-xGerv5FOk', title: 'Chase Atlantic - Swim', duration: 229 },
+  { query: 'Sal Priadi Gala Bunga Matahari Official Audio', fallbackId: 'B5bK7tO3n7k', title: 'Sal Priadi - Gala Bunga Matahari', duration: 209 },
+  { query: 'NIKI lowkey Official Audio', fallbackId: 'mxyucLe9YE4', title: 'NIKI - lowkey', duration: 171 }
 ];
 
+const resolvedAutoDjCache = new Map();
+const blockedVideoIds = new Set();
 let autoDjIndex = 0;
 let trackTimer = null;
 
@@ -54,7 +58,7 @@ function getPublicState() {
     listenerCount,
     skipVotes: radioState.skipVotes.size,
     requiredSkips,
-    shoutouts: radioState.shoutouts.slice(-15),
+    shoutouts: radioState.shoutouts.slice(-20),
     serverTime: Date.now()
   };
 }
@@ -64,29 +68,69 @@ function broadcastState() {
 }
 
 function pushShoutout(senderName, text) {
-  const cleanText = String(text || '').trim().slice(0, 140);
+  const cleanText = String(text || '').trim().slice(0, 160);
   if (!cleanText) return null;
 
-  const shoutoutEntry = {
-    id: Date.now(),
-    sender: String(senderName || 'Warga').trim().slice(0, 24),
+  const entry = {
+    id: Date.now() + Math.random(),
+    sender: String(senderName || 'Warga').trim().slice(0, 28),
     text: cleanText,
+    isDj: false,
     time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
   };
 
-  radioState.shoutouts.push(shoutoutEntry);
-  if (radioState.shoutouts.length > 30) {
+  radioState.shoutouts.push(entry);
+  if (radioState.shoutouts.length > 40) {
     radioState.shoutouts.shift();
   }
 
   broadcastState();
-  io.emit('new_shoutout', shoutoutEntry);
-  return shoutoutEntry;
+  io.emit('new_shoutout', entry);
+  return entry;
+}
+
+async function resolveNextAutoDjTrack() {
+  const preset = AUTO_DJ_QUERIES[autoDjIndex % AUTO_DJ_QUERIES.length];
+  autoDjIndex++;
+
+  if (resolvedAutoDjCache.has(preset.query)) {
+    const cached = resolvedAutoDjCache.get(preset.query);
+    if (!blockedVideoIds.has(cached.videoId)) {
+      return cached;
+    }
+  }
+
+  try {
+    const searchRes = await yts(preset.query);
+    const valid = (searchRes.videos || []).find(
+      (v) => v.seconds > 30 && v.seconds <= 600 && !blockedVideoIds.has(v.videoId)
+    );
+
+    if (valid) {
+      const trackData = {
+        videoId: valid.videoId,
+        title: preset.title,
+        duration: Number(valid.seconds) || preset.duration,
+        thumbnail: valid.thumbnail || `https://i.ytimg.com/vi/${valid.videoId}/hqdefault.jpg`
+      };
+      resolvedAutoDjCache.set(preset.query, trackData);
+      return trackData;
+    }
+  } catch (err) {
+    console.error('[Auto-DJ Resolve Error]:', err.message);
+  }
+
+  return {
+    videoId: preset.fallbackId,
+    title: preset.title,
+    duration: preset.duration,
+    thumbnail: `https://i.ytimg.com/vi/${preset.fallbackId}/hqdefault.jpg`
+  };
 }
 
 let tgBot = { notifyNowPlaying: () => {} };
 
-function playNextTrack() {
+async function playNextTrack() {
   if (trackTimer) {
     clearTimeout(trackTimer);
     trackTimer = null;
@@ -99,15 +143,14 @@ function playNextTrack() {
     radioState.queue.sort((a, b) => b.upvotes.length - a.upvotes.length);
     next = radioState.queue.shift();
   } else {
-    const fallback = AUTO_DJ_POOL[autoDjIndex % AUTO_DJ_POOL.length];
-    autoDjIndex++;
+    const autoTrack = await resolveNextAutoDjTrack();
     next = {
       id: `autodj-${Date.now()}`,
-      videoId: fallback.videoId,
-      title: fallback.title,
-      duration: fallback.duration,
-      thumbnail: `https://i.ytimg.com/vi/${fallback.videoId}/hqdefault.jpg`,
-      requestedBy: fallback.requestedBy,
+      videoId: autoTrack.videoId,
+      title: autoTrack.title,
+      duration: autoTrack.duration,
+      thumbnail: autoTrack.thumbnail,
+      requestedBy: 'AUTO-DJ',
       upvotes: []
     };
   }
@@ -126,6 +169,15 @@ function playNextTrack() {
   }, durationMs);
 }
 
+function reportUnplayableVideo(videoId) {
+  if (!videoId || !radioState.currentTrack) return;
+  if (radioState.currentTrack.videoId !== videoId) return;
+
+  console.log(`[REDWAVE] Video ${videoId} diblokir embed, otomatis ganti kaset...`);
+  blockedVideoIds.add(videoId);
+  playNextTrack();
+}
+
 tgBot = initTelegramBot({
   radioState,
   broadcastState,
@@ -141,7 +193,7 @@ registerSocketHandlers({
   getPublicState,
   broadcastState,
   playNextTrack,
-  pushShoutout
+  reportUnplayableVideo
 });
 
 app.get('/api/search', async (req, res) => {
@@ -151,7 +203,7 @@ app.get('/api/search', async (req, res) => {
   try {
     const searchRes = await yts(q);
     const videos = (searchRes.videos || [])
-      .filter((v) => v.seconds > 15 && v.seconds <= 900)
+      .filter((v) => v.seconds > 15 && v.seconds <= 900 && !blockedVideoIds.has(v.videoId))
       .slice(0, 8)
       .map((v) => ({
         videoId: v.videoId,
