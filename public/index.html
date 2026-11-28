@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>REDWAVE 104.9 // PIRATE BROADCAST</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+  <!-- Overlay awal untuk membuka izin autoplay audio browser -->
+  <div id="tune-overlay" class="tune-overlay">
+    <div class="tune-box">
+      <div class="signal-badge">● UNLICENSED FREQUENCY // 104.9 MHZ</div>
+      <h1>REDWAVE<span class="red-dot">.</span></h1>
+      <p>Siaran sinkronisasi real-time. Semua pendengar berada di detik lagu yang sama.</p>
+      <div class="alias-input-wrap">
+        <label for="alias-input">CALLSIGN / NAMA PENDENGAR</label>
+        <input type="text" id="alias-input" maxlength="24" placeholder="Ketik nama panggilan..." />
+      </div>
+      <button id="btn-tune-in" class="btn-primary">
+        <span>[ TUNE IN TO FREQUENCY ]</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Hidden YouTube IFrame Engine -->
+  <div id="yt-hidden-wrapper" aria-hidden="true">
+    <div id="yt-player"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Top Broadcast Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="live-dot" id="live-dot"></span>
+        <div>
+          <div class="brand-title">REDWAVE <span class="accent">104.9</span></div>
+          <div class="brand-sub">PIRATE RADIO DECK // BANDUNG UNDERGROUND</div>
+        </div>
+      </div>
+      <div class="status-pills">
+        <div class="pill" title="Pendengar Aktif">
+          <span class="pill-label">ON AIR</span>
+          <span id="listener-count" class="pill-val">1</span>
+        </div>
+        <button id="btn-mute" class="pill pill-btn" title="Mute / Unmute">
+          <span id="mute-label">VOL: ON</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Running Text / Shoutout Ticker -->
+    <div class="ticker-bar">
+      <span class="ticker-tag">SHOUTOUT</span>
+      <div class="ticker-track">
+        <div id="ticker-content" class="ticker-content">
+          FREKUENSI AKTIF — REQUEST LAGU ATAU TITIP SALAM DI BAWAH...
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Deck Grid -->
+    <main class="deck-grid">
+      <!-- Left Column: Turntable & Controls -->
+      <section class="panel deck-panel">
+        <div class="panel-header">
+          <span>01 // NOW BROADCASTING</span>
+          <span id="sync-status" class="mono-tag">SYNCED</span>
+        </div>
+
+        <div class="turntable-stage">
+          <div class="vinyl-disc" id="vinyl-disc">
+            <div class="vinyl-grooves"></div>
+            <img id="track-thumb" src="https://i.ytimg.com/vi/7J88_k2sV5k/hqdefault.jpg" alt="Cover" class="vinyl-label" />
+            <div class="vinyl-spindle"></div>
+          </div>
+
+          <div class="track-meta">
+            <div class="req-badge" id="track-requester">REQ BY: AUTO-DJ</div>
+            <h2 id="track-title" class="track-title">Menunggu Sinyal...</h2>
+
+            <!-- Equalizer Bars -->
+            <div class="eq-bars" id="eq-bars">
+              <span></span><span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+
+            <!-- Progress Bar -->
+            <div class="progress-wrap">
+              <div class="progress-bar">
+                <div id="progress-fill" class="progress-fill"></div>
+              </div>
+              <div class="time-row">
+                <span id="time-current">00:00</span>
+                <span id="time-total">00:00</span>
+              </div>
+            </div>
+
+            <!-- Action Controls -->
+            <div class="deck-controls">
+              <div class="vol-control">
+                <span class="mono-tag">GAIN</span>
+                <input type="range" id="volume-slider" min="0" max="100" value="85" />
+              </div>
+
+              <button id="btn-skip" class="btn-skip">
+                SKIP [<span id="skip-count">0/1</span>]
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Shoutout / Live Chat Box -->
+        <div class="shoutout-box">
+          <div class="panel-header">
+            <span>02 // LIVE TRANSMISSION & SHOUTOUT</span>
+          </div>
+          <div id="shoutout-list" class="shoutout-list"></div>
+          <form id="shoutout-form" class="inline-form">
+            <input type="text" id="shoutout-input" maxlength="140" placeholder="Kirim pesan atau titip salam ke udara..." autocomplete="off" />
+            <button type="submit" class="btn-send">KIRIM</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Right Column: Search & Queue -->
+      <section class="panel queue-panel">
+        <div class="panel-header">
+          <span>03 // REQUEST & ANTREAN</span>
+          <span id="queue-count" class="mono-tag">0 TRACKS</span>
+        </div>
+
+        <!-- Search Form -->
+        <form id="search-form" class="inline-form search-form">
+          <input type="text" id="search-input" placeholder="Cari judul lagu / artis..." autocomplete="off" />
+          <button type="submit" id="btn-search" class="btn-send">CARI</button>
+        </form>
+
+        <!-- Search Results Dropdown -->
+        <div id="search-results" class="search-results hidden"></div>
+
+        <!-- Upvote Queue List -->
+        <div id="queue-list" class="queue-list">
+          <div class="empty-state">
+            Antrean kosong. Auto-DJ memutar playlist cadangan. Cari lagu di atas untuk masuk antrean!
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script src="/js/player.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
