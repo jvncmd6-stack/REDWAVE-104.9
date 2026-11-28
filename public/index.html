@@ -52,7 +52,7 @@
     </div>
   </div>
 
-  <!-- Off-screen YouTube Engine (240x135 agar tidak di-suspend browser) -->
+  <!-- In-Viewport Invisible YouTube Engine -->
   <div id="yt-hidden-wrapper" aria-hidden="true">
     <div id="yt-player"></div>
   </div>
@@ -79,7 +79,7 @@
           <span class="pill-muted">On Air</span>
         </div>
 
-        <button type="button" id="btn-tts" class="glass-pill pill-toggle active" title="Suara DJ Mas Brian">
+        <button type="button" id="btn-tts" class="glass-pill pill-toggle active" title="Suara Sapaan Mas Brian">
           <span id="tts-label">DJ: ON</span>
         </button>
 
@@ -89,12 +89,12 @@
       </div>
     </header>
 
-    <!-- Shoutout Ticker Bar -->
+    <!-- Live Ticker Bar -->
     <div class="liquid-ticker">
       <span class="ticker-badge">LIVE</span>
       <div class="ticker-viewport">
         <div id="ticker-content" class="ticker-content">
-          Selamat datang di REDWAVE 104.9 — Request lagu favoritmu atau titip salam ke udara...
+          Selamat datang di REDWAVE 104.9 — Request lagu favoritmu atau ngobrol bareng warga di ruang chat...
         </div>
       </div>
     </div>
@@ -178,7 +178,7 @@
         </div>
       </section>
 
-      <!-- Column 2: Spotify Queue & Live Shoutout -->
+      <!-- Column 2: Spotify Queue & Live Chat -->
       <section class="right-column">
         <!-- Search & Upvote Queue -->
         <div class="liquid-panel panel-queue" data-section="queue">
@@ -201,17 +201,17 @@
           </div>
         </div>
 
-        <!-- Live Shoutout & Salam -->
+        <!-- Live Chat Warga -->
         <div class="liquid-panel panel-chat" data-section="chat">
           <div class="panel-top">
-            <span class="kicker">LIVE SHOUTOUT & SALAM</span>
-            <span class="pill-muted">Auto-TTS Mas Brian</span>
+            <span class="kicker">LIVE CHAT WARGA</span>
+            <span class="pill-muted">Obrolan santai</span>
           </div>
 
           <div id="shoutout-list" class="shoutout-scroll"></div>
 
           <form id="shoutout-form" class="glass-input-bar">
-            <input type="text" id="shoutout-input" maxlength="140" placeholder="Titip salam atau pesan ke udara..." autocomplete="off" />
+            <input type="text" id="shoutout-input" maxlength="160" placeholder="Kirim pesan ke ruang obrolan..." autocomplete="off" />
             <button type="submit" class="btn-solid-accent">Kirim</button>
           </form>
         </div>
@@ -229,8 +229,8 @@
         <span>Antrean</span>
       </button>
       <button type="button" class="nav-tab" data-target="chat">
-        <span class="nav-icon">🎙</span>
-        <span>Salam</span>
+        <span class="nav-icon">💬</span>
+        <span>Chat</span>
       </button>
     </nav>
   </div>
