@@ -1,4 +1,4 @@
-// Handler Socket.io (Antrean, Upvote, Vote Skip, Live Chat, Sapaan Mas Brian & Reactions)
+// Handler Socket.io (Antrean, Upvote, Vote Skip, Live Chat, Sapaan Mas Brian & Auto-Skip Unplayable)
 const ALLOWED_REACTIONS = new Set(['🔥', '💔', '🎸', '⚡', '🍷', '💀']);
 
 const BRIAN_GREETINGS = [
@@ -13,7 +13,8 @@ function registerSocketHandlers({
   ownerIds,
   getPublicState,
   broadcastState,
-  playNextTrack
+  playNextTrack,
+  reportUnplayableVideo
 }) {
   const greetedSockets = new Set();
 
@@ -65,7 +66,6 @@ function registerSocketHandlers({
       broadcastState();
     });
 
-    // Sapaan balik otomatis dari Mas Brian saat pendengar baru masuk deck
     socket.on('join_broadcast', (payload = {}) => {
       if (greetedSockets.has(socket.id)) return;
       greetedSockets.add(socket.id);
@@ -139,7 +139,13 @@ function registerSocketHandlers({
       }
     });
 
-    // Live chat biasa (tanpa memotong musik / TTS)
+    // Laporan otomatis jika video YouTube kena blokir embed di browser
+    socket.on('report_unplayable', (videoId) => {
+      if (typeof reportUnplayableVideo === 'function') {
+        reportUnplayableVideo(String(videoId || '').trim());
+      }
+    });
+
     socket.on('send_shoutout', (text) => {
       const user = radioState.listeners.get(socket.id);
       appendChatEntry(user ? user.name : 'Listener', text, false);
