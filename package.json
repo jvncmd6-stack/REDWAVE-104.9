@@ -1,7 +1,7 @@
 {
-  "name": "pirate-radio-deck",
-  "version": "1.0.0",
-  "description": "Synchronized Underground Web Radio & Queue Deck",
+  "name": "redwave-radio-deck",
+  "version": "1.1.0",
+  "description": "REDWAVE 104.9 Synchronized Underground Web Radio & Telegram Bot",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
@@ -9,6 +9,7 @@
   "dependencies": {
     "cors": "^2.8.5",
     "express": "^4.21.1",
+    "node-telegram-bot-api": "^0.66.0",
     "socket.io": "^4.8.1",
     "yt-search": "^2.12.1"
   },
