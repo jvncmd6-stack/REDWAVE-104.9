@@ -335,6 +335,72 @@
   color: #fff;
 }
 
+/* Apple Music Live Lyrics Panel */
+.lyrics-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid var(--glass-border);
+  padding-top: 14px;
+}
+
+.lyrics-panel.hidden {
+  display: none;
+}
+
+.lyrics-scroll {
+  position: relative;
+  height: 175px;
+  overflow-y: auto;
+  background: rgba(9, 9, 11, 0.5);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  scroll-behavior: smooth;
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+}
+
+.lyric-line {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.34);
+  filter: blur(0.4px);
+  transform-origin: left center;
+  transition: color 0.28s ease, transform 0.28s ease, filter 0.28s ease;
+}
+
+.lyric-line.past {
+  color: rgba(255, 255, 255, 0.24);
+  filter: blur(0.6px);
+}
+
+.lyric-line.active {
+  color: #ffffff;
+  font-size: 17.5px;
+  filter: blur(0);
+  transform: scale(1.02);
+  text-shadow: 0 2px 18px rgba(244, 63, 94, 0.45);
+}
+
+.lyric-line.plain {
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 600;
+  filter: none;
+}
+
+.lyrics-placeholder {
+  margin: auto;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
 /* Shoutout Feed */
 .shoutout-section {
   display: flex;
@@ -345,7 +411,7 @@
 }
 
 .shoutout-feed {
-  height: 156px;
+  height: 144px;
   overflow-y: auto;
   background: rgba(9, 9, 11, 0.45);
   border: 1px solid var(--glass-border);
@@ -458,7 +524,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 460px;
+  max-height: 520px;
   overflow-y: auto;
 }
 
