@@ -19,14 +19,22 @@ const io = new Server(server, {
 
 app.use(cors());
 app.use(express.json());
-app.use(express.static(path.join(__dirname, 'public')));
+
+// Matikan cache agar Telegram Mobile WebView selalu memuat versi terbaru
+app.use((req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  next();
+});
+
+app.use(express.static(path.join(__dirname, 'public'), { etag: false, maxAge: 0 }));
 
 const OWNER_IDS = (process.env.OWNER_IDS || '')
   .split(',')
   .map((id) => id.trim())
   .filter(Boolean);
 
-// Query lagu Auto-DJ (dicari versi audio/lirik agar bebas blokir embed YouTube)
 const AUTO_DJ_QUERIES = [
   { query: 'Hindia Cincin Official Audio', fallbackId: '7J88_k2sV5k', title: 'Hindia - Cincin', duration: 266 },
   { query: 'Nadin Amizah Bertaut Official Audio', fallbackId: 'P027oGJygy0', title: 'Nadin Amizah - Bertaut', duration: 316 },
