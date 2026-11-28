@@ -1,5 +1,11 @@
-// Handler Socket.io (Antrean, Upvote, Vote Skip, Shoutout & Reactions)
+// Handler Socket.io (Antrean, Upvote, Vote Skip, Live Chat, Sapaan Mas Brian & Reactions)
 const ALLOWED_REACTIONS = new Set(['🔥', '💔', '🎸', '⚡', '🍷', '💀']);
+
+const BRIAN_GREETINGS = [
+  (name) => `Yo ${name}, selamat datang di REDWAVE 104.9! Duduk santai, nikmatin frekuensinya.`,
+  (name) => `Masuk frekuensi! Halo ${name}, Mas Brian di sini. Mau request lagu tinggal cari di sebelah ya.`,
+  (name) => `Sip, ${name} baru aja merapat ke 104.9 FM. Selamat menikmati siaran bareng warga!`
+];
 
 function registerSocketHandlers({
   io,
@@ -7,9 +13,31 @@ function registerSocketHandlers({
   ownerIds,
   getPublicState,
   broadcastState,
-  playNextTrack,
-  pushShoutout
+  playNextTrack
 }) {
+  const greetedSockets = new Set();
+
+  function appendChatEntry(sender, text, isDj = false) {
+    const cleanText = String(text || '').trim().slice(0, 160);
+    if (!cleanText) return null;
+
+    const entry = {
+      id: Date.now() + Math.random(),
+      sender: String(sender || 'Warga').trim().slice(0, 28),
+      text: cleanText,
+      isDj: Boolean(isDj),
+      time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+    };
+
+    radioState.shoutouts.push(entry);
+    if (radioState.shoutouts.length > 40) {
+      radioState.shoutouts.shift();
+    }
+
+    broadcastState();
+    return entry;
+  }
+
   io.on('connection', (socket) => {
     radioState.listeners.set(socket.id, {
       id: socket.id,
@@ -35,6 +63,20 @@ function registerSocketHandlers({
         name: cleanName || `Anon-${socket.id.slice(0, 4)}`
       });
       broadcastState();
+    });
+
+    // Sapaan balik otomatis dari Mas Brian saat pendengar baru masuk deck
+    socket.on('join_broadcast', (payload = {}) => {
+      if (greetedSockets.has(socket.id)) return;
+      greetedSockets.add(socket.id);
+
+      const user = radioState.listeners.get(socket.id);
+      const displayName = String(payload.name || user?.name || 'Warga').trim().slice(0, 24);
+      const template = BRIAN_GREETINGS[Math.floor(Math.random() * BRIAN_GREETINGS.length)];
+      const replyText = template(displayName);
+
+      appendChatEntry('Mas Brian (DJ)', replyText, true);
+      socket.emit('brian_greeting', { name: displayName, text: replyText });
     });
 
     socket.on('add_track', (track) => {
@@ -97,9 +139,10 @@ function registerSocketHandlers({
       }
     });
 
+    // Live chat biasa (tanpa memotong musik / TTS)
     socket.on('send_shoutout', (text) => {
       const user = radioState.listeners.get(socket.id);
-      pushShoutout(user ? user.name : 'Listener', text);
+      appendChatEntry(user ? user.name : 'Listener', text, false);
     });
 
     socket.on('send_reaction', (emoji) => {
@@ -113,6 +156,7 @@ function registerSocketHandlers({
     });
 
     socket.on('disconnect', () => {
+      greetedSockets.delete(socket.id);
       radioState.listeners.delete(socket.id);
       radioState.skipVotes.delete(socket.id);
 
