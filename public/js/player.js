@@ -1,4 +1,4 @@
-// Mesin sinkronisasi YouTube IFrame Player + Auto-Report Video Terblokir
+// Mesin sinkronisasi YouTube IFrame Player (Mobile WebView & Safari Audio Unlock)
 window.RedwavePlayer = (() => {
   let ytPlayer = null;
   let isReady = false;
@@ -77,13 +77,18 @@ window.RedwavePlayer = (() => {
     watchdogInterval = setInterval(() => {
       if (!isReady || !ytPlayer || !hasTunedIn || !currentTrack) return;
       const state = ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1;
-      if (state === YT.PlayerState.UNSTARTED || state === YT.PlayerState.PAUSED || state === -1) {
+      if (
+        state === YT.PlayerState.UNSTARTED ||
+        state === YT.PlayerState.PAUSED ||
+        state === YT.PlayerState.CUED ||
+        state === -1
+      ) {
         ensureAudioAudible();
         ytPlayer.playVideo();
       } else if (state === YT.PlayerState.PLAYING) {
         ensureAudioAudible();
       }
-    }, 2200);
+    }, 2000);
   }
 
   function syncAudioToTrack(forceReload = false) {
@@ -124,7 +129,7 @@ window.RedwavePlayer = (() => {
 
   window.onYouTubeIframeAPIReady = function () {
     ytPlayer = new YT.Player('yt-player', {
-      height: '200',
+      height: '120',
       width: '200',
       playerVars: {
         autoplay: 1,
@@ -133,13 +138,14 @@ window.RedwavePlayer = (() => {
         fs: 0,
         modestbranding: 1,
         playsinline: 1,
-        rel: 0,
-        origin: window.location.origin
+        rel: 0
       },
       events: {
         onReady: () => {
           isReady = true;
-          ytPlayer.mute();
+          if (!hasTunedIn) {
+            ytPlayer.mute();
+          }
           if (currentTrack) {
             syncAudioToTrack(true);
           }
@@ -164,7 +170,6 @@ window.RedwavePlayer = (() => {
           if (syncStatusEl) {
             syncStatusEl.textContent = code === 101 || code === 150 ? 'SKIPPING...' : 'STREAM ERR';
           }
-          // Lapor ke server agar otomatis ganti lagu jika video diblokir embed (101/150/100)
           if (currentTrack && currentTrack.videoId && currentTrack.videoId !== lastReportedVideoId) {
             lastReportedVideoId = currentTrack.videoId;
             onUnplayableCallback?.(currentTrack.videoId);
@@ -184,10 +189,12 @@ window.RedwavePlayer = (() => {
       if (isReady && ytPlayer) {
         ytPlayer.unMute();
         ytPlayer.setVolume(savedVolume);
-        if (currentTrack) {
-          syncAudioToTrack(false);
+        const state = ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1;
+        if (currentTrack && state !== YT.PlayerState.PLAYING) {
+          syncAudioToTrack(true);
+        } else {
+          ytPlayer.playVideo();
         }
-        ytPlayer.playVideo();
       }
     },
     updateTrack(track, serverTime) {
